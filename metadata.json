@@ -1,0 +1,6 @@
+{
+  "name": "TicoTV",
+  "description": "Televisión en vivo de Costa Rica con reproductor nativo integrado.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
