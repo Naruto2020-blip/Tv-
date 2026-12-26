@@ -150,10 +150,10 @@ class TicoPlayerController(private val appContext: Context) {
 
     private fun createLoadControl(futvMode: Boolean): DefaultLoadControl = DefaultLoadControl.Builder()
         .setBufferDurationsMs(
-            /* minBufferMs = */ if (futvMode) 15_000 else 8_000,
-            /* maxBufferMs = */ if (futvMode) 45_000 else 40_000,
-            /* bufferForPlaybackMs = */ if (futvMode) 3_500 else 1_200,
-            /* bufferForPlaybackAfterRebufferMs = */ if (futvMode) 6_000 else 2_500,
+            /* minBufferMs = */ 15_000,
+            /* maxBufferMs = */ 45_000,
+            /* bufferForPlaybackMs = */ if (futvMode) 3_500 else 2_500,
+            /* bufferForPlaybackAfterRebufferMs = */ if (futvMode) 6_000 else 5_000,
         )
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
@@ -323,7 +323,7 @@ class TicoPlayerController(private val appContext: Context) {
             .setUri(uri)
             .setLiveConfiguration(
                 MediaItem.LiveConfiguration.Builder()
-                    .setTargetOffsetMs(if (futvMode) 7_500L else 3_000L)
+                    .setTargetOffsetMs(if (futvMode) 7_500L else 6_000L)
                     .build()
             )
 
@@ -412,13 +412,11 @@ class TicoPlayerController(private val appContext: Context) {
                     )
                     .build()
             )
-        if (futvMode) {
-            // Prefer SD quality on FUTV when adaptive renditions exist
-            builder.setMaxVideoSizeSd()
-        } else {
-            builder.clearVideoSizeConstraints()
-        }
-        player.trackSelectionParameters = builder.build()
+            // Prefer highest crisp SD quality (up to 1279x719) across all channels when
+            // adaptive renditions exist to prevent freezing while keeping good visual clarity.
+            .setMaxVideoSizeSd()
+            .build()
+        player.trackSelectionParameters = builder
     }
 
     fun stopPlayback() {
