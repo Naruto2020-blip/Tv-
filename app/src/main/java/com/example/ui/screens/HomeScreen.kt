@@ -171,10 +171,10 @@ fun HomeScreen(
                         }
                     }
 
-                    // Key keeps the PlayerView slot identity stable across fullscreen toggles
-                    // so video never tears down, blacks out, or reloads.
+                    // Key and unified layout tree keep the PlayerView slot identity stable across
+                    // fullscreen toggles so video never tears down, blacks out, or reloads.
                     key("tv_video_pane") {
-                        Column(
+                        BoxWithConstraints(
                             modifier = if (isFullscreen) {
                                 Modifier.fillMaxSize()
                             } else {
@@ -182,35 +182,51 @@ fun HomeScreen(
                                     .weight(0.54f)
                                     .fillMaxHeight()
                             },
+                            contentAlignment = if (isFullscreen) Alignment.Center else Alignment.TopCenter,
                         ) {
-                            LiveVideoPlayer(
-                                exoPlayer = exoPlayer,
-                                playbackState = playbackState,
-                                isFullscreen = isFullscreen,
-                                onToggleFullscreen = onToggleFullscreen,
-                                onRetry = onRetry,
-                                onNextChannel = onNextChannel,
-                                videoSize = videoSize,
-                                showFullscreenButton = activeChannel != null,
+                            val titleReserve = if (activeChannel != null) 42.dp else 8.dp
+                            val availableVideoHeight = ((maxHeight - titleReserve) * 0.90f)
+                                .coerceAtLeast(96.dp)
+                            val videoWidth = minOf(
+                                maxWidth * 0.90f,
+                                availableVideoHeight * (16f / 9f),
+                            )
+
+                            Column(
                                 modifier = if (isFullscreen) {
                                     Modifier.fillMaxSize()
                                 } else {
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(16f / 9f)
-                                        .clip(RoundedCornerShape(8.dp))
+                                    Modifier.width(videoWidth)
                                 },
-                            )
-
-                            if (!isFullscreen && activeChannel != null) {
-                                NowWatchingBanner(
-                                    channel = activeChannel,
-                                    isFavorite = activeChannel.id in uiState.favoriteIds,
-                                    onToggleFavorite = { onToggleFavorite(activeChannel) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 6.dp),
+                                horizontalAlignment = Alignment.Start,
+                            ) {
+                                LiveVideoPlayer(
+                                    exoPlayer = exoPlayer,
+                                    playbackState = playbackState,
+                                    isFullscreen = isFullscreen,
+                                    onToggleFullscreen = onToggleFullscreen,
+                                    onRetry = onRetry,
+                                    onNextChannel = onNextChannel,
+                                    videoSize = videoSize,
+                                    showFullscreenButton = activeChannel != null,
+                                    modifier = if (isFullscreen) {
+                                        Modifier.fillMaxSize()
+                                    } else {
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(16f / 9f)
+                                            .clip(RoundedCornerShape(8.dp))
+                                    },
                                 )
+
+                                if (!isFullscreen && activeChannel != null) {
+                                    NowWatchingBanner(
+                                        channel = activeChannel,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 8.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -239,8 +255,6 @@ fun HomeScreen(
                     if (activeChannel != null) {
                         NowWatchingBanner(
                             channel = activeChannel,
-                            isFavorite = activeChannel.id in uiState.favoriteIds,
-                            onToggleFavorite = { onToggleFavorite(activeChannel) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -368,50 +382,19 @@ private fun TvFilterPill(
 @Composable
 private fun NowWatchingBanner(
     channel: TvChannel,
-    isFavorite: Boolean,
-    onToggleFavorite: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    Text(
+        text = channel.name,
+        style = MaterialTheme.typography.titleMedium.copy(
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+        ),
+        color = TextPrimary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Estás viendo: CH ${channel.number}",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(1.dp))
-            Text(
-                text = channel.name,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                color = TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        IconButton(
-            onClick = onToggleFavorite,
-            modifier = Modifier.testTag("home_active_favorite_button"),
-        ) {
-            Icon(
-                imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                contentDescription = if (isFavorite) {
-                    stringResource(R.string.cd_unfavorite)
-                } else {
-                    stringResource(R.string.cd_favorite)
-                },
-                tint = if (isFavorite) TvBroadcastRed else TextSecondary,
-            )
-        }
-    }
+    )
 }
 
 @Composable

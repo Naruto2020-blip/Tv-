@@ -5,7 +5,6 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -81,31 +80,15 @@ fun LiveVideoPlayer(
         playbackState is PlaybackUiState.Idle ||
         playbackState is PlaybackUiState.Error
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .clipToBounds()
             .background(Color.Black)
             .testTag("live_video_player"),
     ) {
-        val playerVideoSize = if (!LocalInspectionMode.current) exoPlayer.videoSize else null
-        val effectiveVideoWidth = when {
-            playerVideoSize != null && playerVideoSize.width > 0 && playerVideoSize.height > 0 ->
-                playerVideoSize.width * playerVideoSize.pixelWidthHeightRatio.takeIf { it > 0f }.let { it ?: 1f }
-            videoSize.first > 0 && videoSize.second > 0 -> videoSize.first.toFloat()
-            else -> 0f
-        }
-        val effectiveVideoHeight = when {
-            playerVideoSize != null && playerVideoSize.width > 0 && playerVideoSize.height > 0 ->
-                playerVideoSize.height.toFloat()
-            videoSize.first > 0 && videoSize.second > 0 -> videoSize.second.toFloat()
-            else -> 0f
-        }
-        val resizeMode = computeAutoResizeMode(
-            containerWidth = constraints.maxWidth.toFloat(),
-            containerHeight = constraints.maxHeight.toFloat(),
-            videoWidth = effectiveVideoWidth,
-            videoHeight = effectiveVideoHeight,
-        )
+        // Always fit the complete video frame inside the available screen area so corner
+        // channel logos, tickers, and text are never cropped on ultrawide or 4:3 displays.
+        val resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
         // Native Media3 ExoPlayer surface backed by TextureView so it resizes smoothly without teardown
         if (!LocalInspectionMode.current) {
             AndroidView(
@@ -264,27 +247,5 @@ fun LiveVideoPlayer(
                 }
             }
         }
-    }
-}
-
-@OptIn(UnstableApi::class)
-private fun computeAutoResizeMode(
-    containerWidth: Float,
-    containerHeight: Float,
-    videoWidth: Float,
-    videoHeight: Float,
-): Int {
-    if (containerWidth <= 0f || containerHeight <= 0f || videoWidth <= 0f || videoHeight <= 0f) {
-        return AspectRatioFrameLayout.RESIZE_MODE_FIT
-    }
-    val containerRatio = containerWidth / containerHeight
-    val videoRatio = videoWidth / videoHeight
-    val ratioMismatch = maxOf(containerRatio / videoRatio, videoRatio / containerRatio)
-    // Fill screens cleanly when proportions are close (e.g. 16:9 video on 18:9–21:9 phones),
-    // while keeping FIT for larger differences (e.g. 4:3 broadcasts) so nothing gets cropped.
-    return if (ratioMismatch <= 1.28f) {
-        AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-    } else {
-        AspectRatioFrameLayout.RESIZE_MODE_FIT
     }
 }
