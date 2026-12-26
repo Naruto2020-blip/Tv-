@@ -96,16 +96,6 @@ class TicoPlayerController(private val appContext: Context) {
         }
         .build()
 
-    private val loadControl = DefaultLoadControl.Builder()
-        .setBufferDurationsMs(
-            /* minBufferMs = */ 8_000,
-            /* maxBufferMs = */ 40_000,
-            /* bufferForPlaybackMs = */ 1_200,
-            /* bufferForPlaybackAfterRebufferMs = */ 2_500,
-        )
-        .setPrioritizeTimeOverSizeThresholds(true)
-        .build()
-
     private val dataSourceFactory = OkHttpDataSource.Factory(streamClient)
 
     private val _playbackState = MutableStateFlow<PlaybackUiState>(PlaybackUiState.Idle)
@@ -123,8 +113,8 @@ class TicoPlayerController(private val appContext: Context) {
     private var autoRetryEnabled = true
     private var pendingRetryRunnable: Runnable? = null
     private var watchdogRunnable: Runnable? = null
-    private var isSwitchingChannel = false
-    private var activeMediaId: String? = null
+    private var currentListener: Player.Listener? = null
+    private var hasEverPrepared = false
 
     private val renderersFactory = object : DefaultRenderersFactory(appContext) {
         override fun buildAudioSink(
@@ -143,74 +133,114 @@ class TicoPlayerController(private val appContext: Context) {
         .setEnableAudioTrackPlaybackParams(false)
         .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
 
-    private val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
-        .setLoadErrorHandlingPolicy(SmartLiveLoadErrorPolicy())
-
     private val mediaAudioAttributes = AudioAttributes.Builder()
         .setUsage(C.USAGE_MEDIA)
         .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
         .build()
 
-    val exoPlayer: ExoPlayer = ExoPlayer.Builder(appContext, renderersFactory)
-        .setMediaSourceFactory(mediaSourceFactory)
-        .setLoadControl(loadControl)
-        .setAudioAttributes(mediaAudioAttributes, /* handleAudioFocus = */ true)
-        .setHandleAudioBecomingNoisy(false)
+    private val _playerFlow = MutableStateFlow(createExoPlayer())
+    val playerFlow: StateFlow<ExoPlayer> = _playerFlow.asStateFlow()
+
+    val exoPlayer: ExoPlayer
+        get() = _playerFlow.value
+
+    private fun isFutv(channel: TvChannel?): Boolean =
+        channel != null && (channel.id.contains("FUTV", ignoreCase = true) ||
+            channel.name.equals("FUTV", ignoreCase = true))
+
+    private fun createLoadControl(futvMode: Boolean): DefaultLoadControl = DefaultLoadControl.Builder()
+        .setBufferDurationsMs(
+            /* minBufferMs = */ if (futvMode) 15_000 else 8_000,
+            /* maxBufferMs = */ if (futvMode) 45_000 else 40_000,
+            /* bufferForPlaybackMs = */ if (futvMode) 3_500 else 1_200,
+            /* bufferForPlaybackAfterRebufferMs = */ if (futvMode) 6_000 else 2_500,
+        )
+        .setPrioritizeTimeOverSizeThresholds(true)
         .build()
-        .apply {
-            volume = 1f
-            playWhenReady = true
-            enforceAudioTrackParameters(this)
-            addListener(object : Player.Listener {
-                override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_READY &&
-                        isSwitchingChannel &&
-                        currentMediaItem?.mediaId == activeMediaId
-                    ) {
-                        isSwitchingChannel = false
-                        if (!_isMuted.value) {
-                            volume = 1f
-                        }
+
+    private fun createExoPlayer(futvMode: Boolean = false): ExoPlayer {
+        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+            .setLoadErrorHandlingPolicy(SmartLiveLoadErrorPolicy())
+
+        val player = ExoPlayer.Builder(appContext, renderersFactory)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setLoadControl(createLoadControl(futvMode))
+            .setAudioAttributes(mediaAudioAttributes, /* handleAudioFocus = */ true)
+            .setHandleAudioBecomingNoisy(false)
+            .build()
+
+        player.volume = if (_isMuted.value) 0f else 1f
+        player.playWhenReady = true
+        enforceAudioTrackParameters(player, futvMode)
+
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (player !== _playerFlow.value) return
+                if (playbackState == Player.STATE_READY && !_isMuted.value && player.volume < 1f) {
+                    player.volume = 1f
+                }
+                updateUiState()
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (player !== _playerFlow.value) return
+                if (isPlaying && !_isMuted.value && player.volume < 1f) {
+                    player.volume = 1f
+                }
+                updateUiState()
+            }
+
+            override fun onVolumeChanged(volume: Float) {
+                if (player !== _playerFlow.value) return
+                if (!_isMuted.value && volume < 1f) {
+                    player.volume = 1f
+                }
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                if (player !== _playerFlow.value) return
+                val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                Log.d(
+                    TAG_AUDIO,
+                    "onTracksChanged audioGroups=${audioGroups.size} selected=${audioGroups.count { it.isSelected }} supported=${audioGroups.count { it.isSupported }} volume=${player.volume}",
+                )
+            }
+
+            override fun onVideoSizeChanged(size: VideoSize) {
+                if (player !== _playerFlow.value) return
+                if (size.width > 0 && size.height > 0) {
+                    cancelWatchdog()
+                    _videoSize.value = size.width to size.height
+                    if (_playbackState.value is PlaybackUiState.Playing) {
+                        _playbackState.value = PlaybackUiState.Playing(size.width, size.height)
                     }
-                    updateUiState()
                 }
+            }
 
-                override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    if (isPlaying && !isSwitchingChannel && !_isMuted.value && volume < 1f) {
-                        volume = 1f
-                    }
-                    updateUiState()
-                }
-
-                override fun onVolumeChanged(volume: Float) {
-                    if (!isSwitchingChannel && !_isMuted.value && volume < 1f) {
-                        this@apply.volume = 1f
-                    }
-                }
-
-                override fun onTracksChanged(tracks: Tracks) {
-                    val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-                    Log.d(
-                        TAG_AUDIO,
-                        "onTracksChanged audioGroups=${audioGroups.size} selected=${audioGroups.count { it.isSelected }} supported=${audioGroups.count { it.isSupported }} volume=$volume",
-                    )
-                }
-
-                override fun onVideoSizeChanged(size: VideoSize) {
-                    if (size.width > 0 && size.height > 0) {
-                        cancelWatchdog()
-                        _videoSize.value = size.width to size.height
-                        if (_playbackState.value is PlaybackUiState.Playing) {
-                            _playbackState.value = PlaybackUiState.Playing(size.width, size.height)
-                        }
-                    }
-                }
-
-                override fun onPlayerError(error: PlaybackException) {
-                    handleError(error)
-                }
-            })
+            override fun onPlayerError(error: PlaybackException) {
+                if (player !== _playerFlow.value) return
+                handleError(error)
+            }
         }
+        currentListener = listener
+        player.addListener(listener)
+        return player
+    }
+
+    private fun replacePlayerWithFreshInstance(futvMode: Boolean = false) {
+        val old = _playerFlow.value
+        currentListener?.let { old.removeListener(it) }
+        currentListener = null
+        // Hard-stop old audio pipeline and destroy its AudioTrack so buffered PCM cannot keep playing
+        old.volume = 0f
+        old.playWhenReady = false
+        old.pause()
+        old.stop()
+        old.clearMediaItems()
+        streamClient.dispatcher.cancelAll()
+        old.release()
+        _playerFlow.value = createExoPlayer(futvMode)
+    }
 
     fun setAutoRetry(enabled: Boolean) {
         autoRetryEnabled = enabled
@@ -218,14 +248,13 @@ class TicoPlayerController(private val appContext: Context) {
 
     fun playChannel(channel: TvChannel) {
         cancelTimers()
-        // Immediately silence and halt the previous channel so its buffered audio never leaks
-        isSwitchingChannel = true
+        val futvMode = isFutv(channel)
         _isMuted.value = false
-        exoPlayer.volume = 0f
-        exoPlayer.playWhenReady = false
-        exoPlayer.pause()
-        exoPlayer.stop()
-        exoPlayer.clearMediaItems()
+        _videoSize.value = 0 to 0
+        _playbackState.value = PlaybackUiState.Connecting
+        if (hasEverPrepared || futvMode) {
+            replacePlayerWithFreshInstance(futvMode)
+        }
         activeChannel = channel
         attemptQueue = buildAttemptQueue(channel)
         currentAttemptIndex = 0
@@ -282,11 +311,11 @@ class TicoPlayerController(private val appContext: Context) {
         _videoSize.value = 0 to 0
         _playbackState.value = PlaybackUiState.Connecting
 
+        val futvMode = isFutv(channel)
         val mediaId = "${channel.id}_$currentAttemptIndex"
-        activeMediaId = mediaId
-        isSwitchingChannel = true
         _isMuted.value = false
-        exoPlayer.volume = 0f
+        val player = exoPlayer
+        player.volume = 1f
 
         val uri = Uri.parse(attempt.url)
         val mediaItemBuilder = MediaItem.Builder()
@@ -294,7 +323,7 @@ class TicoPlayerController(private val appContext: Context) {
             .setUri(uri)
             .setLiveConfiguration(
                 MediaItem.LiveConfiguration.Builder()
-                    .setTargetOffsetMs(3_000L)
+                    .setTargetOffsetMs(if (futvMode) 7_500L else 3_000L)
                     .build()
             )
 
@@ -307,13 +336,14 @@ class TicoPlayerController(private val appContext: Context) {
             mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
         }
 
-        exoPlayer.stop()
-        exoPlayer.clearMediaItems()
-        exoPlayer.setAudioAttributes(mediaAudioAttributes, /* handleAudioFocus = */ true)
-        enforceAudioTrackParameters(exoPlayer)
-        exoPlayer.setMediaItem(mediaItemBuilder.build())
-        exoPlayer.prepare()
-        exoPlayer.playWhenReady = true
+        hasEverPrepared = true
+        player.stop()
+        player.clearMediaItems()
+        player.setAudioAttributes(mediaAudioAttributes, /* handleAudioFocus = */ true)
+        enforceAudioTrackParameters(player, futvMode)
+        player.setMediaItem(mediaItemBuilder.build())
+        player.prepare()
+        player.playWhenReady = true
 
         // Watchdog guarantees no channel stays hung infinitely while connecting
         startWatchdog()
@@ -364,15 +394,14 @@ class TicoPlayerController(private val appContext: Context) {
 
     fun ensureAudioActive() {
         _isMuted.value = false
-        if (!isSwitchingChannel) {
-            exoPlayer.volume = 1f
-        }
-        exoPlayer.setAudioAttributes(mediaAudioAttributes, /* handleAudioFocus = */ true)
-        enforceAudioTrackParameters(exoPlayer)
+        val player = exoPlayer
+        player.volume = 1f
+        player.setAudioAttributes(mediaAudioAttributes, /* handleAudioFocus = */ true)
+        enforceAudioTrackParameters(player, isFutv(activeChannel))
     }
 
-    private fun enforceAudioTrackParameters(player: ExoPlayer) {
-        player.trackSelectionParameters = player.trackSelectionParameters
+    private fun enforceAudioTrackParameters(player: ExoPlayer, futvMode: Boolean = false) {
+        val builder = player.trackSelectionParameters
             .buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
@@ -383,18 +412,27 @@ class TicoPlayerController(private val appContext: Context) {
                     )
                     .build()
             )
-            .build()
+        if (futvMode) {
+            // Prefer SD quality on FUTV when adaptive renditions exist
+            builder.setMaxVideoSizeSd()
+        } else {
+            builder.clearVideoSizeConstraints()
+        }
+        player.trackSelectionParameters = builder.build()
     }
 
     fun stopPlayback() {
         cancelTimers()
-        isSwitchingChannel = false
-        activeMediaId = null
         activeChannel = null
         attemptQueue = emptyList()
         currentAttemptIndex = 0
-        exoPlayer.stop()
-        exoPlayer.clearMediaItems()
+        if (hasEverPrepared) {
+            replacePlayerWithFreshInstance()
+            hasEverPrepared = false
+        } else {
+            exoPlayer.stop()
+            exoPlayer.clearMediaItems()
+        }
         _videoSize.value = 0 to 0
         _playbackState.value = PlaybackUiState.Idle
     }
@@ -407,7 +445,10 @@ class TicoPlayerController(private val appContext: Context) {
 
     fun release() {
         cancelTimers()
-        exoPlayer.release()
+        val old = _playerFlow.value
+        currentListener?.let { old.removeListener(it) }
+        currentListener = null
+        old.release()
         streamClient.dispatcher.executorService.shutdown()
     }
 
@@ -445,7 +486,6 @@ class TicoPlayerController(private val appContext: Context) {
 
     private fun handleError(error: PlaybackException) {
         cancelWatchdog()
-        isSwitchingChannel = false
         val failedAttempt = attemptQueue.getOrNull(currentAttemptIndex)
         val rootCause = error.rootCauseOrSelf()
         val isTransportOrSslFailure = rootCause is ConnectException ||

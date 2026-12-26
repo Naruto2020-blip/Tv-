@@ -50,6 +50,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.R
 import com.example.model.ChannelCategory
@@ -115,7 +116,7 @@ fun HomeScreen(
                     onSelectFavorites = onSelectFavorites,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 2.dp, bottom = 6.dp),
+                        .padding(top = 0.dp, bottom = 4.dp),
                 )
             }
 
@@ -207,7 +208,7 @@ fun HomeScreen(
                                     onToggleFavorite = { onToggleFavorite(activeChannel) },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 12.dp),
+                                        .padding(top = 6.dp),
                                 )
                             }
                         }
@@ -347,16 +348,17 @@ private fun TvFilterPill(
         Surface(
             shape = CircleShape,
             color = if (selected) Color.White else TvPillInactive,
-            border = if (selected) BorderStroke(2.dp, TvBroadcastRed) else null,
+            border = if (selected) BorderStroke(1.5.dp, TvBroadcastRed) else null,
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 11.5.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 ),
                 color = if (selected) TvPillTextDark else TextPrimary.copy(alpha = 0.92f),
                 maxLines = 1,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
             )
         }
     }
@@ -371,21 +373,24 @@ private fun NowWatchingBanner(
 ) {
     Row(
         modifier = modifier,
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "Estás viendo: CH ${channel.number}",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
                 color = TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(1.dp))
             Text(
                 text = channel.name,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                 color = TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

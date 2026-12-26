@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity() {
             TicoTvTheme {
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
                 val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+                val activeExoPlayer by viewModel.playerController.playerFlow.collectAsStateWithLifecycle()
                 val snackbarHostState = remember { SnackbarHostState() }
 
                 LaunchedEffect(Unit) {
@@ -128,7 +129,7 @@ class MainActivity : ComponentActivity() {
                             .background(androidx.compose.ui.graphics.Color.Black)
                     ) {
                         LiveVideoPlayer(
-                            exoPlayer = viewModel.playerController.exoPlayer,
+                            exoPlayer = activeExoPlayer,
                             playbackState = playbackState,
                             scaleMode = uiState.scaleMode,
                             isFullscreen = true,
@@ -191,6 +192,7 @@ private fun TicoTvApp(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    val activeExoPlayer by viewModel.playerController.playerFlow.collectAsStateWithLifecycle()
     var showSearchBar by remember { mutableStateOf(false) }
 
     val isHomeFullscreen = uiState.isFullscreen && uiState.activeTab == AppTab.HOME
@@ -268,7 +270,7 @@ private fun TicoTvApp(
                     )
 
                     else -> HomeScreen(
-                        exoPlayer = viewModel.playerController.exoPlayer,
+                        exoPlayer = activeExoPlayer,
                         uiState = uiState,
                         playbackState = playbackState,
                         bottomPadding = bodyPadding,
@@ -330,7 +332,7 @@ private fun TvHeaderBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 2.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Bold broadcast-style wordmark
@@ -339,29 +341,31 @@ private fun TvHeaderBar(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onSelectLiveTv)
-                    .padding(end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    .padding(end = 6.dp, top = 2.dp, bottom = 2.dp),
             ) {
                 Text(
                     text = "TICO",
-                    style = MaterialTheme.typography.headlineSmall.copy(
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Black,
-                        letterSpacing = 0.5.sp,
+                        letterSpacing = 0.4.sp,
                     ),
                     color = TvBroadcastRed,
                 )
                 Spacer(Modifier.width(3.dp))
                 Surface(
-                    shape = RoundedCornerShape(6.dp),
+                    shape = RoundedCornerShape(5.dp),
                     color = TvBroadcastRed,
                 ) {
                     Text(
                         text = "TV",
-                        style = MaterialTheme.typography.titleSmall.copy(
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Black,
-                            letterSpacing = 0.6.sp,
+                            letterSpacing = 0.5.sp,
                         ),
                         color = androidx.compose.ui.graphics.Color.White,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
                     )
                 }
             }
@@ -393,10 +397,10 @@ private fun TvHeaderBar(
                 ) {
                     Text(
                         text = "Costa Rica",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                         color = TextSecondary,
                         maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                     )
                 }
                 Spacer(Modifier.width(4.dp))
@@ -410,7 +414,7 @@ private fun TvHeaderBar(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = stringResource(R.string.cd_search),
                     tint = if (showSearchActive) TvBroadcastRed else TextSecondary,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(19.dp),
                 )
             }
 
@@ -422,7 +426,7 @@ private fun TvHeaderBar(
                     imageVector = Icons.Rounded.Add,
                     contentDescription = stringResource(R.string.action_add_channel),
                     tint = TextSecondary,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
 
@@ -435,14 +439,14 @@ private fun TvHeaderBar(
                     CircularProgressIndicator(
                         color = TvBroadcastRed,
                         strokeWidth = 2.dp,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(15.dp),
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = stringResource(R.string.action_refresh),
                         tint = TextSecondary,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(19.dp),
                     )
                 }
             }
@@ -451,7 +455,8 @@ private fun TvHeaderBar(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = clockText,
-                    style = MaterialTheme.typography.titleMedium.copy(
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
                         fontFeatureSettings = "tnum",
                     ),
@@ -477,22 +482,23 @@ private fun HeaderNavTab(
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 6.dp)
+            .padding(horizontal = 4.dp, vertical = 4.dp)
             .testTag(testTag),
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.titleSmall.copy(
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = 12.5.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             ),
             color = if (selected) TextPrimary else TextSecondary,
             maxLines = 1,
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(3.dp))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(2.5.dp)
+                .height(2.dp)
                 .clip(CircleShape)
                 .background(if (selected) TvBroadcastRed else androidx.compose.ui.graphics.Color.Transparent)
         )

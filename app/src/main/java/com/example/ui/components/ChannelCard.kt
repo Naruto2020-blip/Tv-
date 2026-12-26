@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import com.example.R
@@ -333,22 +334,23 @@ fun TvGuideChannelCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                .padding(start = 8.dp, top = 6.dp, bottom = 6.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ChannelLogoAvatar(
                 channel = channel,
-                size = 54.dp,
+                size = 46.dp,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)),
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
                     text = "CH ${channel.number}. ${channel.name}",
-                    style = MaterialTheme.typography.titleMedium.copy(
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 13.5.sp,
                         fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
                     ),
                     color = TextPrimary,
