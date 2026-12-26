@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
@@ -72,6 +73,7 @@ fun LiveVideoPlayer(
     onRetry: () -> Unit,
     onNextChannel: () -> Unit,
     videoSize: Pair<Int, Int> = 0 to 0,
+    contentZoomScale: Float = 1f,
     showFullscreenButton: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
@@ -106,32 +108,48 @@ fun LiveVideoPlayer(
             } else {
                 Modifier
             }
-            AndroidView(
-                factory = { ctx ->
-                    val view = LayoutInflater.from(ctx)
-                        .inflate(R.layout.view_tico_player, null, false) as PlayerView
-                    view.apply {
-                        useController = false
-                        keepScreenOn = true
-                        setBackgroundColor(android.graphics.Color.BLACK)
-                        setShutterBackgroundColor(android.graphics.Color.BLACK)
-                        player = exoPlayer
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    }
-                },
-                update = { view ->
-                    if (view.player !== exoPlayer) {
-                        view.player = exoPlayer
-                    }
-                    if (view.resizeMode != AspectRatioFrameLayout.RESIZE_MODE_FIT) {
-                        view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    }
-                },
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(cutoutModifier)
-                    .alpha(if (showStandby) 0f else 1f),
-            )
+                    .clipToBounds(),
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        val view = LayoutInflater.from(ctx)
+                            .inflate(R.layout.view_tico_player, null, false) as PlayerView
+                        view.apply {
+                            useController = false
+                            keepScreenOn = true
+                            setBackgroundColor(android.graphics.Color.BLACK)
+                            setShutterBackgroundColor(android.graphics.Color.BLACK)
+                            player = exoPlayer
+                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        }
+                    },
+                    update = { view ->
+                        if (view.player !== exoPlayer) {
+                            view.player = exoPlayer
+                        }
+                        if (view.resizeMode != AspectRatioFrameLayout.RESIZE_MODE_FIT) {
+                            view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (contentZoomScale != 1f) {
+                                Modifier.graphicsLayer {
+                                    scaleX = contentZoomScale
+                                    scaleY = contentZoomScale
+                                }
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .alpha(if (showStandby) 0f else 1f),
+                )
+            }
         }
 
         // Studio ambient backdrop shown while connecting or on error

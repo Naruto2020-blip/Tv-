@@ -129,6 +129,12 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                             .background(androidx.compose.ui.graphics.Color.Black)
                     ) {
+                        val pipChannel = uiState.activeChannel
+                        val pipZoom = if (pipChannel != null && (
+                                pipChannel.id.equals("Canal2.cr@SD", ignoreCase = true) ||
+                                    (pipChannel.number == 2 && pipChannel.name.contains("Canal 2", ignoreCase = true))
+                                )
+                        ) 1.12f else 1f
                         LiveVideoPlayer(
                             exoPlayer = activeExoPlayer,
                             playbackState = playbackState,
@@ -137,6 +143,7 @@ class MainActivity : ComponentActivity() {
                             onRetry = viewModel.playerController::retry,
                             onNextChannel = viewModel::zapNext,
                             videoSize = videoSize,
+                            contentZoomScale = pipZoom,
                             showFullscreenButton = false,
                             modifier = Modifier.fillMaxSize(),
                         )

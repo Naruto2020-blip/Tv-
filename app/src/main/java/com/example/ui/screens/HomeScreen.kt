@@ -208,6 +208,7 @@ fun HomeScreen(
                                     onRetry = onRetry,
                                     onNextChannel = onNextChannel,
                                     videoSize = videoSize,
+                                    contentZoomScale = channelZoomScale(activeChannel),
                                     showFullscreenButton = activeChannel != null,
                                     modifier = if (isFullscreen) {
                                         Modifier.fillMaxSize()
@@ -241,6 +242,7 @@ fun HomeScreen(
                     onRetry = onRetry,
                     onNextChannel = onNextChannel,
                     videoSize = videoSize,
+                    contentZoomScale = channelZoomScale(activeChannel),
                     showFullscreenButton = activeChannel != null,
                     modifier = if (isFullscreen) {
                         Modifier.fillMaxSize()
@@ -489,3 +491,14 @@ private fun EmptyChannelFilterState(
         )
     }
 }
+
+private fun channelZoomScale(channel: TvChannel?): Float {
+    if (channel == null) return 1f
+    val isCanal2 = channel.id.equals("Canal2.cr@SD", ignoreCase = true) ||
+        (channel.number == 2 && channel.name.contains("Canal 2", ignoreCase = true))
+    return if (isCanal2) CANAL_2_WINDOWBOX_ZOOM else 1f
+}
+
+// Gentle uniform zoom solely for Canal 2 to trim baked-in windowbox margins while keeping
+// the top-right Canal 2 logo safely inside the visible frame on any phone aspect ratio.
+private const val CANAL_2_WINDOWBOX_ZOOM = 1.12f
