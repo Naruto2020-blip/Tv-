@@ -166,40 +166,23 @@ fun FeaturedChannelCard(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Text(
-                text = channel.name,
-                style = MaterialTheme.typography.titleSmall,
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = "Canal ${channel.number}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
-                )
-                QualityPill(quality = channel.quality)
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(if (isActive) SignalEmerald else LiveCrimson)
+                    text = "CH ${channel.number}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isActive) SignalEmerald else TextSecondary,
+                    maxLines = 1,
                 )
                 Text(
-                    text = if (isActive) "VIENDO AHORA" else "EN VIVO",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isActive) SignalEmerald else TextSecondary,
+                    text = channel.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
             }
         }
@@ -237,54 +220,25 @@ fun ChannelListCard(
         ) {
             ChannelLogoAvatar(channel = channel, size = 52.dp)
             Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = channel.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    QualityPill(quality = channel.quality)
-                }
-                Spacer(Modifier.height(3.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(if (isActive) SignalEmerald else LiveCrimson)
-                    )
-                    Text(
-                        text = if (isActive) {
-                            "Reproduciendo • Canal ${channel.number}"
-                        } else {
-                            "Canal ${channel.number} • ${channel.category.labelEs}"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isActive) SignalEmerald else TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (channel.description.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = channel.description,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
-                        color = TextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "CH ${channel.number}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (isActive) SignalEmerald else TextSecondary,
+                    maxLines = 1,
+                )
+                Text(
+                    text = channel.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
             }
 
             if (isActive) {
@@ -351,5 +305,72 @@ fun QualityPill(quality: String, modifier: Modifier = Modifier) {
             color = if (isFullHd) Color(0xFF93C5FD) else TextSecondary,
             modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
         )
+    }
+}
+
+@Composable
+fun TvGuideChannelCard(
+    channel: TvChannel,
+    isActive: Boolean,
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (isActive) com.example.ui.theme.TvCardActive else com.example.ui.theme.TvCardInactive,
+        border = BorderStroke(
+            width = if (isActive) 2.dp else 1.dp,
+            color = if (isActive) com.example.ui.theme.TvBroadcastRed else com.example.ui.theme.TvCardBorderInactive,
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .testTag("channel_item_card_${channel.number}"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ChannelLogoAvatar(
+                channel = channel,
+                size = 54.dp,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = "CH ${channel.number}. ${channel.name}",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+                    ),
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier.testTag("channel_fav_${channel.number}"),
+            ) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = if (isFavorite) {
+                        stringResource(R.string.cd_unfavorite)
+                    } else {
+                        stringResource(R.string.cd_favorite)
+                    },
+                    tint = if (isFavorite) com.example.ui.theme.TvBroadcastRed else TextSecondary.copy(alpha = 0.72f),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
     }
 }

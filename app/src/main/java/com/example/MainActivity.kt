@@ -1,57 +1,54 @@
 package com.example
 
-import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
-import android.util.Rational
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,10 +57,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -72,19 +72,19 @@ import com.example.model.AppTab
 import com.example.ui.TvViewModel
 import com.example.ui.components.AddChannelDialog
 import com.example.ui.components.LiveVideoPlayer
-import com.example.ui.components.MiniPlayerBar
-import com.example.ui.screens.ChannelsScreen
-import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ManageScreen
-import com.example.ui.screens.WatchScreen
-import com.example.ui.theme.MidnightCanvas
-import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.OutlineSubtle
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TicoBlue
-import com.example.ui.theme.TicoBlueContainer
 import com.example.ui.theme.TicoTvTheme
+import com.example.ui.theme.TvBgBottom
+import com.example.ui.theme.TvBgTop
+import com.example.ui.theme.TvBroadcastRed
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
@@ -93,16 +93,22 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        volumeControlStream = AudioManager.STREAM_MUSIC
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         setContent {
             TicoTvTheme {
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
                 val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
-                val isMuted by viewModel.isMuted.collectAsStateWithLifecycle()
-                val videoSize by viewModel.videoSize.collectAsStateWithLifecycle()
                 val snackbarHostState = remember { SnackbarHostState() }
 
                 LaunchedEffect(Unit) {
@@ -116,25 +122,20 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (isInPipModeState && uiState.activeChannel != null) {
-                    // Minimal full-bleed player inside Picture-in-Picture window
-                    Box(modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(androidx.compose.ui.graphics.Color.Black)
+                    ) {
                         LiveVideoPlayer(
                             exoPlayer = viewModel.playerController.exoPlayer,
-                            channel = uiState.activeChannel!!,
                             playbackState = playbackState,
-                            isMuted = isMuted,
                             scaleMode = uiState.scaleMode,
                             isFullscreen = true,
-                            videoSize = videoSize,
-                            onBack = {},
-                            onTogglePlayPause = viewModel.playerController::togglePlayPause,
-                            onToggleMute = viewModel.playerController::toggleMute,
-                            onCycleScaleMode = viewModel::cycleScaleMode,
                             onToggleFullscreen = {},
-                            onEnterPip = {},
                             onRetry = viewModel.playerController::retry,
-                            onPrevChannel = viewModel::zapPrevious,
                             onNextChannel = viewModel::zapNext,
+                            showFullscreenButton = false,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -142,7 +143,7 @@ class MainActivity : ComponentActivity() {
                     TicoTvApp(
                         viewModel = viewModel,
                         snackbarHostState = snackbarHostState,
-                        onEnterPip = ::enterPip,
+                        onApplyFullscreen = ::applyFullscreenSystemUi,
                     )
                 }
             }
@@ -155,19 +156,11 @@ class MainActivity : ComponentActivity() {
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (fullscreen) {
             controller.hide(WindowInsetsCompat.Type.systemBars())
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         } else {
             controller.show(WindowInsetsCompat.Type.systemBars())
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
-    }
-
-    private fun enterPip() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val params = PictureInPictureParams.Builder()
-                .setAspectRatio(Rational(16, 9))
-                .build()
-            runCatching { enterPictureInPictureMode(params) }
+        if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
     }
 
@@ -194,86 +187,74 @@ class MainActivity : ComponentActivity() {
 private fun TicoTvApp(
     viewModel: TvViewModel,
     snackbarHostState: SnackbarHostState,
-    onEnterPip: () -> Unit,
+    onApplyFullscreen: (Boolean) -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
-    val isMuted by viewModel.isMuted.collectAsStateWithLifecycle()
-    val videoSize by viewModel.videoSize.collectAsStateWithLifecycle()
+    var showSearchBar by remember { mutableStateOf(false) }
 
-    val navItems = remember {
-        listOf(
-            NavItem(AppTab.HOME, R.string.tab_home, Icons.Rounded.Home, Icons.Outlined.Home),
-            NavItem(AppTab.CHANNELS, R.string.tab_channels, Icons.Rounded.GridView, Icons.Outlined.GridView),
-            NavItem(AppTab.FAVORITES, R.string.tab_favorites, Icons.Rounded.Favorite, Icons.Outlined.FavoriteBorder),
-            NavItem(AppTab.MANAGE, R.string.tab_manage, Icons.Rounded.Tune, Icons.Outlined.Tune),
-        )
-    }
+    val isHomeFullscreen = uiState.isFullscreen && uiState.activeTab == AppTab.HOME
+    val currentClock by rememberFormattedClock()
 
-    BoxWithConstraints(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(
-                        androidx.compose.ui.graphics.Color(0xFF0E1830),
-                        MidnightCanvas,
-                        MidnightCanvas,
-                    )
+                    colors = listOf(TvBgTop, TvBgBottom)
                 )
             )
     ) {
-        val isWideScreen = maxWidth >= 700.dp
-
-        val mainContent: @Composable (PaddingValues) -> Unit = { contentPadding ->
-            Box(
+        Scaffold(
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
+                )
+            },
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        ) { innerPadding ->
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.statusBars),
-                contentAlignment = Alignment.TopCenter,
+                    .then(
+                        if (isHomeFullscreen) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+                    ),
             ) {
-                val widthModifier = Modifier
-                    .fillMaxSize()
-                    .then(if (isWideScreen) Modifier.widthIn(max = 920.dp) else Modifier)
+                if (!isHomeFullscreen) {
+                    TvHeaderBar(
+                        activeTab = uiState.activeTab,
+                        isRefreshing = uiState.isRefreshing,
+                        clockText = currentClock,
+                        showSearchActive = showSearchBar && uiState.activeTab == AppTab.HOME,
+                        onSelectLiveTv = { viewModel.selectTab(AppTab.HOME) },
+                        onSelectManage = {
+                            showSearchBar = false
+                            viewModel.selectTab(AppTab.MANAGE)
+                        },
+                        onToggleSearch = {
+                            if (uiState.activeTab != AppTab.HOME) {
+                                viewModel.selectTab(AppTab.HOME)
+                                showSearchBar = true
+                            } else {
+                                if (showSearchBar) {
+                                    viewModel.updateSearchQuery("")
+                                }
+                                showSearchBar = !showSearchBar
+                            }
+                        },
+                        onOpenAddDialog = viewModel::openAddChannelDialog,
+                        onRefresh = { viewModel.refreshCatalog(silent = false) },
+                    )
+                }
+
+                val bodyPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding())
 
                 when (uiState.activeTab) {
-                    AppTab.HOME -> HomeScreen(
-                        uiState = uiState,
-                        bottomPadding = contentPadding,
-                        onWatchChannel = viewModel::openChannel,
-                        onToggleFavorite = viewModel::toggleFavorite,
-                        onExploreAll = { viewModel.selectTab(AppTab.CHANNELS) },
-                        onRefresh = { viewModel.refreshCatalog(silent = false) },
-                        onOpenAddDialog = viewModel::openAddChannelDialog,
-                        modifier = widthModifier,
-                    )
-
-                    AppTab.CHANNELS -> ChannelsScreen(
-                        uiState = uiState,
-                        bottomPadding = contentPadding,
-                        onSearchChange = viewModel::updateSearchQuery,
-                        onSelectCategory = viewModel::selectCategory,
-                        onToggleHdOnly = viewModel::setHdOnly,
-                        onWatchChannel = viewModel::openChannel,
-                        onToggleFavorite = viewModel::toggleFavorite,
-                        onDeleteCustom = viewModel::removeCustomChannel,
-                        onRefresh = { viewModel.refreshCatalog(silent = false) },
-                        onOpenAddDialog = viewModel::openAddChannelDialog,
-                        modifier = widthModifier,
-                    )
-
-                    AppTab.FAVORITES -> FavoritesScreen(
-                        uiState = uiState,
-                        bottomPadding = contentPadding,
-                        onWatchChannel = viewModel::openChannel,
-                        onToggleFavorite = viewModel::toggleFavorite,
-                        onExploreChannels = { viewModel.selectTab(AppTab.CHANNELS) },
-                        modifier = widthModifier,
-                    )
-
                     AppTab.MANAGE -> ManageScreen(
                         uiState = uiState,
-                        bottomPadding = contentPadding,
+                        bottomPadding = bodyPadding,
                         onRefreshCatalog = { viewModel.refreshCatalog(silent = false) },
                         onOpenAddDialog = viewModel::openAddChannelDialog,
                         onWatchChannel = viewModel::openChannel,
@@ -283,164 +264,39 @@ private fun TicoTvApp(
                         onAutoRetryChange = viewModel::setAutoRetry,
                         onHdOnlyChange = viewModel::setHdOnly,
                         onClearRecents = viewModel::clearRecents,
-                        modifier = widthModifier,
+                        modifier = Modifier.weight(1f),
+                    )
+
+                    else -> HomeScreen(
+                        exoPlayer = viewModel.playerController.exoPlayer,
+                        uiState = uiState,
+                        playbackState = playbackState,
+                        bottomPadding = bodyPadding,
+                        showSearchBar = showSearchBar,
+                        onSearchChange = viewModel::updateSearchQuery,
+                        onDismissSearch = {
+                            viewModel.updateSearchQuery("")
+                            showSearchBar = false
+                        },
+                        onSelectCategory = viewModel::selectCategory,
+                        onSelectFavorites = viewModel::selectFavoritesFilter,
+                        onWatchChannel = viewModel::openChannel,
+                        onToggleFavorite = viewModel::toggleFavorite,
+                        onToggleFullscreen = {
+                            val next = !uiState.isFullscreen
+                            onApplyFullscreen(next)
+                            viewModel.toggleFullscreen()
+                        },
+                        onExitFullscreen = {
+                            onApplyFullscreen(false)
+                            viewModel.exitFullscreen()
+                        },
+                        onRetry = viewModel.playerController::retry,
+                        onNextChannel = viewModel::zapNext,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
-        }
-
-        if (isWideScreen) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                NavigationRail(
-                    containerColor = ObsidianSurface,
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .windowInsetsPadding(WindowInsets.navigationBars),
-                ) {
-                    navItems.forEach { item ->
-                        val selected = uiState.activeTab == item.tab
-                        NavigationRailItem(
-                            selected = selected,
-                            onClick = { viewModel.selectTab(item.tab) },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                    contentDescription = stringResource(item.labelRes),
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = stringResource(item.labelRes),
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            },
-                            colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = TicoBlue,
-                                selectedTextColor = TextPrimary,
-                                indicatorColor = TicoBlueContainer,
-                                unselectedIconColor = TextSecondary,
-                                unselectedTextColor = TextSecondary,
-                            ),
-                            modifier = Modifier.testTag("nav_tab_${item.tab.name.lowercase()}"),
-                        )
-                    }
-                }
-                Scaffold(
-                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
-                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                    bottomBar = {
-                        AnimatedVisibility(
-                            visible = uiState.activeChannel != null && !uiState.isWatchScreenOpen,
-                            enter = slideInVertically { it } + fadeIn(),
-                            exit = slideOutVertically { it } + fadeOut(),
-                        ) {
-                            uiState.activeChannel?.let { active ->
-                                MiniPlayerBar(
-                                    channel = active,
-                                    playbackState = playbackState,
-                                    onExpand = viewModel::expandActivePlayer,
-                                    onTogglePlayPause = viewModel.playerController::togglePlayPause,
-                                    onClose = viewModel::closeMiniPlayer,
-                                    modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
-                                )
-                            }
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { innerPadding ->
-                    mainContent(innerPadding)
-                }
-            }
-        } else {
-            Scaffold(
-                containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                snackbarHost = { SnackbarHost(snackbarHostState) },
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                bottomBar = {
-                    Column {
-                        AnimatedVisibility(
-                            visible = uiState.activeChannel != null && !uiState.isWatchScreenOpen,
-                            enter = slideInVertically { it } + fadeIn(),
-                            exit = slideOutVertically { it } + fadeOut(),
-                        ) {
-                            uiState.activeChannel?.let { active ->
-                                MiniPlayerBar(
-                                    channel = active,
-                                    playbackState = playbackState,
-                                    onExpand = viewModel::expandActivePlayer,
-                                    onTogglePlayPause = viewModel.playerController::togglePlayPause,
-                                    onClose = viewModel::closeMiniPlayer,
-                                )
-                            }
-                        }
-                        NavigationBar(
-                            containerColor = ObsidianSurface,
-                            windowInsets = WindowInsets.navigationBars,
-                        ) {
-                            navItems.forEach { item ->
-                                val selected = uiState.activeTab == item.tab
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { viewModel.selectTab(item.tab) },
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                            contentDescription = stringResource(item.labelRes),
-                                        )
-                                    },
-                                    label = {
-                                        Text(
-                                            text = stringResource(item.labelRes),
-                                            style = MaterialTheme.typography.labelMedium,
-                                        )
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = TicoBlue,
-                                        selectedTextColor = TextPrimary,
-                                        indicatorColor = TicoBlueContainer,
-                                        unselectedIconColor = TextSecondary,
-                                        unselectedTextColor = TextSecondary,
-                                    ),
-                                    modifier = Modifier.testTag("nav_tab_${item.tab.name.lowercase()}"),
-                                )
-                            }
-                        }
-                    }
-                },
-            ) { innerPadding ->
-                mainContent(innerPadding)
-            }
-        }
-
-        // Full in-app native Media3 WatchScreen overlay
-        val activeChannel = uiState.activeChannel
-        if (uiState.isWatchScreenOpen && activeChannel != null) {
-            WatchScreen(
-                exoPlayer = viewModel.playerController.exoPlayer,
-                channel = activeChannel,
-                allChannels = uiState.allChannels,
-                favoriteIds = uiState.favoriteIds,
-                playbackState = playbackState,
-                isMuted = isMuted,
-                scaleMode = uiState.scaleMode,
-                isFullscreen = uiState.isFullscreen,
-                videoSize = videoSize,
-                onBack = viewModel::closeWatchScreen,
-                onExitFullscreen = viewModel::exitFullscreen,
-                onTogglePlayPause = viewModel.playerController::togglePlayPause,
-                onToggleMute = viewModel.playerController::toggleMute,
-                onCycleScaleMode = viewModel::cycleScaleMode,
-                onToggleFullscreen = viewModel::toggleFullscreen,
-                onEnterPip = onEnterPip,
-                onRetry = viewModel.playerController::retry,
-                onPrevChannel = viewModel::zapPrevious,
-                onNextChannel = viewModel::zapNext,
-                onSelectChannel = viewModel::openChannel,
-                onToggleFavorite = viewModel::toggleFavorite,
-                modifier = Modifier.fillMaxSize(),
-            )
         }
 
         if (uiState.showAddChannelDialog) {
@@ -454,9 +310,212 @@ private fun TicoTvApp(
     }
 }
 
-private data class NavItem(
-    val tab: AppTab,
-    val labelRes: Int,
-    val selectedIcon: androidx.compose.ui.graphics.vector.ImageVector,
-    val unselectedIcon: androidx.compose.ui.graphics.vector.ImageVector,
-)
+@Composable
+private fun TvHeaderBar(
+    activeTab: AppTab,
+    isRefreshing: Boolean,
+    clockText: String,
+    showSearchActive: Boolean,
+    onSelectLiveTv: () -> Unit,
+    onSelectManage: () -> Unit,
+    onToggleSearch: () -> Unit,
+    onOpenAddDialog: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val showRegionPill = maxWidth >= 720.dp
+        val showClock = maxWidth >= 560.dp
+        val showFullLiveLabel = maxWidth >= 500.dp
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Bold broadcast-style wordmark
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onSelectLiveTv)
+                    .padding(end = 6.dp, top = 4.dp, bottom = 4.dp),
+            ) {
+                Text(
+                    text = "TICO",
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.5.sp,
+                    ),
+                    color = TvBroadcastRed,
+                )
+                Spacer(Modifier.width(3.dp))
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = TvBroadcastRed,
+                ) {
+                    Text(
+                        text = "TV",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.6.sp,
+                        ),
+                        color = androidx.compose.ui.graphics.Color.White,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            // Top navigation tabs with crimson underline indicator
+            HeaderNavTab(
+                label = if (showFullLiveLabel) "Televisión en vivo" else "En vivo",
+                selected = activeTab != AppTab.MANAGE,
+                onClick = onSelectLiveTv,
+                testTag = "header_tab_live",
+            )
+            Spacer(Modifier.width(12.dp))
+            HeaderNavTab(
+                label = "Ajustes",
+                selected = activeTab == AppTab.MANAGE,
+                onClick = onSelectManage,
+                testTag = "header_tab_manage",
+            )
+
+            Spacer(Modifier.weight(1f))
+
+            if (showRegionPill) {
+                Surface(
+                    shape = CircleShape,
+                    color = androidx.compose.ui.graphics.Color.Transparent,
+                    border = BorderStroke(1.dp, OutlineSubtle),
+                ) {
+                    Text(
+                        text = "Costa Rica",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+            }
+
+            IconButton(
+                onClick = onToggleSearch,
+                modifier = Modifier.testTag("header_search_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = stringResource(R.string.cd_search),
+                    tint = if (showSearchActive) TvBroadcastRed else TextSecondary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+
+            IconButton(
+                onClick = onOpenAddDialog,
+                modifier = Modifier.testTag("home_add_channel_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = stringResource(R.string.action_add_channel),
+                    tint = TextSecondary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+
+            IconButton(
+                onClick = onRefresh,
+                enabled = !isRefreshing,
+                modifier = Modifier.testTag("home_refresh_button"),
+            ) {
+                if (isRefreshing) {
+                    CircularProgressIndicator(
+                        color = TvBroadcastRed,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(16.dp),
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = stringResource(R.string.action_refresh),
+                        tint = TextSecondary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+
+            if (showClock) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = clockText,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = TextPrimary,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderNavTab(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(IntrinsicSize.Max)
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 6.dp)
+            .testTag(testTag),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            ),
+            color = if (selected) TextPrimary else TextSecondary,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(4.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.5.dp)
+                .clip(CircleShape)
+                .background(if (selected) TvBroadcastRed else androidx.compose.ui.graphics.Color.Transparent)
+        )
+    }
+}
+
+@Composable
+private fun rememberFormattedClock() = remember {
+    mutableStateOf(formatCurrentTime())
+}.also { state ->
+    LaunchedEffect(Unit) {
+        while (true) {
+            state.value = formatCurrentTime()
+            delay(15_000L)
+        }
+    }
+}
+
+private fun formatCurrentTime(): String {
+    val formatter = SimpleDateFormat("h:mm a", Locale("es", "CR"))
+    return formatter.format(Date())
+        .replace("AM", "a. m.")
+        .replace("PM", "p. m.")
+        .replace("am", "a. m.")
+        .replace("pm", "p. m.")
+}

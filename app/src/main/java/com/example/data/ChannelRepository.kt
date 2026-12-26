@@ -70,7 +70,8 @@ class ChannelRepository(private val context: Context) {
         )
     }
 
-    fun getSeedChannels(): List<TvChannel> = CostaRicaSeedChannels.defaultChannels
+    fun getSeedChannels(): List<TvChannel> =
+        CostaRicaSeedChannels.defaultChannels.sortedBy { it.number }
 
     /**
      * Fetches the live public Costa Rica M3U catalog and merges it with verified seeds.
@@ -112,29 +113,119 @@ class ChannelRepository(private val context: Context) {
 
             val knownIds = seeds.map { it.id.lowercase() }.toMutableSet()
             val knownUrls = seeds.flatMap { it.allStreamUrls }.toMutableSet()
-            var nextNum = 70
+            val usedNumbers = seeds.map { it.number }.toMutableSet()
+            var nextFallbackNum = 65
 
             for (ch in parsed) {
                 val key = ch.id.lowercase()
+                val baseKey = key.substringBefore('@')
+                if (baseKey in excludedCatalogIds) continue
                 if (seedById.containsKey(key) || !knownIds.add(key)) continue
-                if (ch.streamUrl.trim() in knownUrls) continue
+                val override = catalogStreamOverrides[key]
+                if (override == null && ch.streamUrl.trim() in knownUrls) continue
 
+                val finalStreamUrl = override?.streamUrl?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: ch.streamUrl.trim()
                 val discovered = mirrorsById[key].orEmpty()
                     .map { it.trim() }
-                    .filter { it.isNotEmpty() && it != ch.streamUrl.trim() && !isKnownDeadHost(it) }
+                    .filter { it.isNotEmpty() && !isKnownDeadHost(it) }
+                val combinedFallbacks = (override?.fallbackUrls.orEmpty() + discovered)
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() && it != finalStreamUrl }
                     .distinct()
+
+                val preferred = preferredCatalogNumbers[baseKey]
+                    ?: extractCanalNumber(ch.name)
+                val assignedNumber = if (preferred != null && usedNumbers.add(preferred)) {
+                    preferred
+                } else {
+                    while (!usedNumbers.add(nextFallbackNum)) {
+                        nextFallbackNum++
+                    }
+                    nextFallbackNum
+                }
 
                 merged.add(
                     ch.copy(
-                        number = nextNum++,
-                        fallbackUrls = discovered,
+                        number = assignedNumber,
+                        streamUrl = finalStreamUrl,
+                        fallbackUrls = combinedFallbacks,
+                        referrer = override?.referrer ?: ch.referrer,
+                        userAgent = override?.userAgent ?: ch.userAgent,
                     )
                 )
                 knownUrls.add(ch.streamUrl.trim())
             }
-            merged
+            merged.sortedBy { it.number }
         }
     }
+
+    private fun extractCanalNumber(name: String): Int? =
+        CANAL_NUMBER_REGEX.find(name)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?.takeIf { it in 1..99 }
+
+    private data class StreamOverride(
+        val streamUrl: String? = null,
+        val fallbackUrls: List<String> = emptyList(),
+        val referrer: String? = null,
+        val userAgent: String? = null,
+    )
+
+    // Real Costa Rica dial numbers for dynamic iptv-org catalog channels (matched without suffix).
+    private val preferredCatalogNumbers: Map<String, Int> = mapOf(
+        "canal3kmktv.cr" to 3,
+        "canal8.cr" to 8,
+        "canal10.cr" to 10,
+        "xpertv.cr" to 33,
+        "trivision36.cr" to 36,
+        "enlacejuvenil.cr" to 39,
+        "garabitotv.cr" to 65,
+        "radioturrialbatvsports.cr" to 66,
+        "retroxtv.cr" to 67,
+        "rttv.cr" to 68,
+    )
+
+    // Channels explicitly excluded per user request (matched without quality suffix).
+    private val excludedCatalogIds: Set<String> = setOf(
+        "cartagomediostv.cr", // CH 73 — Cartago Medios TV
+        "gextv.cr",           // CH 76 — Gex TV
+        "telebrunca.cr",      // CH 80 — TeleBrunca
+        "zonamusictv.cr",     // CH 83 — Zona Music TV
+    )
+
+    // Verified overrides for dynamic catalog channels whose upstream iptv-org URLs went offline.
+    private val catalogStreamOverrides: Map<String, StreamOverride> = mapOf(
+        "canal3kmktv.cr@sd" to StreamOverride(
+            streamUrl = "https://183.giatvcdn.com/giatv/giatv-KMKTV/KMKTV/playlist.m3u8",
+            fallbackUrls = listOf(
+                "https://183.giatvcdn.com/giatv/giatv-KMKTV/KMKTV/chunks.m3u8",
+            ),
+        ),
+        "canal10.cr@sd" to StreamOverride(
+            streamUrl = "https://acceso.mediosdecostarica.com:3417/hybrid/play.m3u8",
+        ),
+        "enlacejuvenil.cr@sd" to StreamOverride(
+            streamUrl = "https://livecdnusa.enlace.plus/ejtv/master.m3u8",
+            fallbackUrls = listOf(
+                "https://livecdn.enlace.plus/ejtv/master.m3u8",
+            ),
+        ),
+        "garabitotv.cr@sd" to StreamOverride(
+            streamUrl = "https://59ef525c24caa.streamlock.net/garabitotv/garabitotv/playlist.m3u8",
+        ),
+        "radioturrialbatvsports.cr@sd" to StreamOverride(
+            streamUrl = "https://www.radioturrialba.com/hls/test.m3u8",
+            referrer = "https://www.radioturrialba.com/",
+            userAgent = "",
+        ),
+        "retroxtv.cr@sd" to StreamOverride(
+            streamUrl = "https://stream.enlineatv.net/hls/retrotv/index.m3u8",
+        ),
+        "rttv.cr@sd" to StreamOverride(
+            streamUrl = "https://www.radioturrialba.com/hls/test.m3u8",
+            referrer = "https://www.radioturrialba.com/",
+        ),
+    )
 
     private fun isKnownDeadHost(url: String): Boolean {
         val lower = url.lowercase()
@@ -306,5 +397,9 @@ class ChannelRepository(private val context: Context) {
                 )
             }.filter { it.streamUrl.isNotBlank() }
         }.getOrDefault(emptyList())
+    }
+
+    companion object {
+        private val CANAL_NUMBER_REGEX = Regex("""\bcanal\s+(\d{1,2})\b""", RegexOption.IGNORE_CASE)
     }
 }

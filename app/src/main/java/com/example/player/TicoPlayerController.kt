@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -11,12 +12,16 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
@@ -118,8 +123,22 @@ class TicoPlayerController(private val appContext: Context) {
     private var autoRetryEnabled = true
     private var pendingRetryRunnable: Runnable? = null
     private var watchdogRunnable: Runnable? = null
+    private var isSwitchingChannel = false
+    private var activeMediaId: String? = null
 
-    private val renderersFactory = DefaultRenderersFactory(appContext)
+    private val renderersFactory = object : DefaultRenderersFactory(appContext) {
+        override fun buildAudioSink(
+            context: Context,
+            enableFloatOutput: Boolean,
+            enableAudioTrackPlaybackParams: Boolean,
+        ): AudioSink {
+            // Force standard 16-bit PCM stereo AudioTrack output (no float/offload/passthrough issues)
+            return DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(false)
+                .setEnableAudioTrackPlaybackParams(false)
+                .build()
+        }
+    }
         .setEnableDecoderFallback(true)
         .setEnableAudioTrackPlaybackParams(false)
         .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
@@ -127,27 +146,54 @@ class TicoPlayerController(private val appContext: Context) {
     private val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
         .setLoadErrorHandlingPolicy(SmartLiveLoadErrorPolicy())
 
+    private val mediaAudioAttributes = AudioAttributes.Builder()
+        .setUsage(C.USAGE_MEDIA)
+        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+        .build()
+
     val exoPlayer: ExoPlayer = ExoPlayer.Builder(appContext, renderersFactory)
         .setMediaSourceFactory(mediaSourceFactory)
         .setLoadControl(loadControl)
-        .setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(C.USAGE_MEDIA)
-                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                .build(),
-            /* handleAudioFocus = */ true,
-        )
-        .setHandleAudioBecomingNoisy(true)
+        .setAudioAttributes(mediaAudioAttributes, /* handleAudioFocus = */ true)
+        .setHandleAudioBecomingNoisy(false)
         .build()
         .apply {
+            volume = 1f
             playWhenReady = true
+            enforceAudioTrackParameters(this)
             addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_READY &&
+                        isSwitchingChannel &&
+                        currentMediaItem?.mediaId == activeMediaId
+                    ) {
+                        isSwitchingChannel = false
+                        if (!_isMuted.value) {
+                            volume = 1f
+                        }
+                    }
                     updateUiState()
                 }
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    if (isPlaying && !isSwitchingChannel && !_isMuted.value && volume < 1f) {
+                        volume = 1f
+                    }
                     updateUiState()
+                }
+
+                override fun onVolumeChanged(volume: Float) {
+                    if (!isSwitchingChannel && !_isMuted.value && volume < 1f) {
+                        this@apply.volume = 1f
+                    }
+                }
+
+                override fun onTracksChanged(tracks: Tracks) {
+                    val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                    Log.d(
+                        TAG_AUDIO,
+                        "onTracksChanged audioGroups=${audioGroups.size} selected=${audioGroups.count { it.isSelected }} supported=${audioGroups.count { it.isSupported }} volume=$volume",
+                    )
                 }
 
                 override fun onVideoSizeChanged(size: VideoSize) {
@@ -172,6 +218,14 @@ class TicoPlayerController(private val appContext: Context) {
 
     fun playChannel(channel: TvChannel) {
         cancelTimers()
+        // Immediately silence and halt the previous channel so its buffered audio never leaks
+        isSwitchingChannel = true
+        _isMuted.value = false
+        exoPlayer.volume = 0f
+        exoPlayer.playWhenReady = false
+        exoPlayer.pause()
+        exoPlayer.stop()
+        exoPlayer.clearMediaItems()
         activeChannel = channel
         attemptQueue = buildAttemptQueue(channel)
         currentAttemptIndex = 0
@@ -228,9 +282,15 @@ class TicoPlayerController(private val appContext: Context) {
         _videoSize.value = 0 to 0
         _playbackState.value = PlaybackUiState.Connecting
 
+        val mediaId = "${channel.id}_$currentAttemptIndex"
+        activeMediaId = mediaId
+        isSwitchingChannel = true
+        _isMuted.value = false
+        exoPlayer.volume = 0f
+
         val uri = Uri.parse(attempt.url)
         val mediaItemBuilder = MediaItem.Builder()
-            .setMediaId("${channel.id}_$currentAttemptIndex")
+            .setMediaId(mediaId)
             .setUri(uri)
             .setLiveConfiguration(
                 MediaItem.LiveConfiguration.Builder()
@@ -248,11 +308,14 @@ class TicoPlayerController(private val appContext: Context) {
         }
 
         exoPlayer.stop()
+        exoPlayer.clearMediaItems()
+        exoPlayer.setAudioAttributes(mediaAudioAttributes, /* handleAudioFocus = */ true)
+        enforceAudioTrackParameters(exoPlayer)
         exoPlayer.setMediaItem(mediaItemBuilder.build())
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
 
-        // Watchdog guarantees no channel stays hung infinitely on "Conectando señal en vivo..."
+        // Watchdog guarantees no channel stays hung infinitely while connecting
         startWatchdog()
     }
 
@@ -292,14 +355,41 @@ class TicoPlayerController(private val appContext: Context) {
 
     fun resume() {
         if (activeChannel != null && _playbackState.value is PlaybackUiState.Paused) {
+            ensureAudioActive()
             exoPlayer.playWhenReady = true
             exoPlayer.play()
             updateUiState()
         }
     }
 
+    fun ensureAudioActive() {
+        _isMuted.value = false
+        if (!isSwitchingChannel) {
+            exoPlayer.volume = 1f
+        }
+        exoPlayer.setAudioAttributes(mediaAudioAttributes, /* handleAudioFocus = */ true)
+        enforceAudioTrackParameters(exoPlayer)
+    }
+
+    private fun enforceAudioTrackParameters(player: ExoPlayer) {
+        player.trackSelectionParameters = player.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            .setAudioOffloadPreferences(
+                TrackSelectionParameters.AudioOffloadPreferences.Builder()
+                    .setAudioOffloadMode(
+                        TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
+                    )
+                    .build()
+            )
+            .build()
+    }
+
     fun stopPlayback() {
         cancelTimers()
+        isSwitchingChannel = false
+        activeMediaId = null
         activeChannel = null
         attemptQueue = emptyList()
         currentAttemptIndex = 0
@@ -355,6 +445,7 @@ class TicoPlayerController(private val appContext: Context) {
 
     private fun handleError(error: PlaybackException) {
         cancelWatchdog()
+        isSwitchingChannel = false
         val failedAttempt = attemptQueue.getOrNull(currentAttemptIndex)
         val rootCause = error.rootCauseOrSelf()
         val isTransportOrSslFailure = rootCause is ConnectException ||
@@ -633,6 +724,7 @@ class TicoPlayerController(private val appContext: Context) {
     }
 
     companion object {
+        private const val TAG_AUDIO = "TicoAudio"
         private const val VLC_USER_AGENT = "VLC/3.0.20 LibVLC/3.0.20"
         private const val BROWSER_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"

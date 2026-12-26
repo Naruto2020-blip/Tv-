@@ -237,7 +237,7 @@ object CostaRicaSeedChannels {
         ),
         TvChannel(
             id = "TeleredTelevision.cr@SD",
-            number = 33,
+            number = 20,
             name = "Telered Television",
             streamUrl = "https://k20.usastreams.com:8081/telered/index.m3u8",
             logoUrl = "https://i.imgur.com/cIvfnsa.jpg",

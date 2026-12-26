@@ -140,25 +140,33 @@ fun MiniPlayerBar(
             ChannelLogoAvatar(channel = channel, size = 42.dp)
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = channel.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    LivePulseBadge(compact = true)
-                    val subtitle = when (playbackState) {
-                        is PlaybackUiState.Connecting -> "Conectando…"
-                        is PlaybackUiState.Buffering -> "Cargando…"
-                        is PlaybackUiState.Paused -> "En pausa"
-                        is PlaybackUiState.Error -> "Sin señal"
-                        else -> "Canal ${channel.number}"
-                    }
+                    Text(
+                        text = "CH ${channel.number}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = channel.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+                val subtitle = when (playbackState) {
+                    is PlaybackUiState.Connecting -> "Conectando…"
+                    is PlaybackUiState.Buffering -> "Cargando…"
+                    is PlaybackUiState.Paused -> "En pausa"
+                    is PlaybackUiState.Error -> "Sin señal"
+                    else -> null
+                }
+                if (subtitle != null) {
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,

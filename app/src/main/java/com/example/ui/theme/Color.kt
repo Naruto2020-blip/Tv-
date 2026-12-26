@@ -24,3 +24,13 @@ val SignalAmber = Color(0xFFF59E0B)
 val TextPrimary = Color(0xFFF3F6FC)
 val TextSecondary = Color(0xFFA0AEC8)
 val TextMuted = Color(0xFF6B7B99)
+
+// Two-pane broadcast TV layout tokens
+val TvBgTop = Color(0xFF0A1426)
+val TvBgBottom = Color(0xFF060B16)
+val TvCardActive = Color(0xFF4B586E)
+val TvCardInactive = Color(0xFF1B273A)
+val TvCardBorderInactive = Color(0xFF2B3A52)
+val TvPillInactive = Color(0xFF2B374B)
+val TvPillTextDark = Color(0xFF111827)
+val TvBroadcastRed = Color(0xFFE52229)

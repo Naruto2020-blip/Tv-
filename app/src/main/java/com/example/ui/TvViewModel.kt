@@ -25,6 +25,7 @@ data class TvUiState(
     val favoriteIds: Set<String> = emptySet(),
     val recentIds: List<String> = emptyList(),
     val selectedCategory: ChannelCategory = ChannelCategory.ALL,
+    val showFavoritesOnly: Boolean = false,
     val searchQuery: String = "",
     val activeTab: AppTab = AppTab.HOME,
     val activeChannel: TvChannel? = null,
@@ -39,7 +40,7 @@ data class TvUiState(
     val hdOnly: Boolean = false,
 ) {
     val allChannels: List<TvChannel>
-        get() = customChannels + publicChannels
+        get() = customChannels + publicChannels.sortedBy { it.number }
 
     val featuredChannels: List<TvChannel>
         get() = allChannels.filter { it.isFeatured }.ifEmpty { allChannels.take(6) }
@@ -57,9 +58,10 @@ data class TvUiState(
         get() {
             val query = searchQuery.trim().lowercase()
             return allChannels.filter { ch ->
-                val matchesCategory = when (selectedCategory) {
-                    ChannelCategory.ALL -> true
-                    ChannelCategory.CUSTOM -> ch.isCustom
+                val matchesCategory = when {
+                    showFavoritesOnly -> ch.id in favoriteIds
+                    selectedCategory == ChannelCategory.ALL -> true
+                    selectedCategory == ChannelCategory.CUSTOM -> ch.isCustom
                     else -> ch.category == selectedCategory
                 }
                 val matchesHd = !hdOnly || ch.isHd
@@ -113,6 +115,10 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+        // Preselect the first channel (CH 1 Canal 1); playback starts in onAppResume once Activity is active
+        _uiState.value.publicChannels.firstOrNull()?.let { firstChannel ->
+            _uiState.update { it.copy(activeChannel = firstChannel) }
+        }
         // Silently sync fresh public Costa Rica playlist while showing instant verified seeds
         refreshCatalog(silent = true)
     }
@@ -128,7 +134,21 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectCategory(category: ChannelCategory) {
-        _uiState.update { it.copy(selectedCategory = category) }
+        _uiState.update {
+            it.copy(
+                selectedCategory = category,
+                showFavoritesOnly = false,
+            )
+        }
+    }
+
+    fun selectFavoritesFilter() {
+        _uiState.update {
+            it.copy(
+                showFavoritesOnly = true,
+                selectedCategory = ChannelCategory.ALL,
+            )
+        }
     }
 
     fun updateSearchQuery(query: String) {
@@ -140,10 +160,16 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 activeChannel = channel,
-                isWatchScreenOpen = true,
+                activeTab = AppTab.HOME,
+                isWatchScreenOpen = false,
+                isFullscreen = false,
             )
         }
-        if (current?.id != channel.id || playbackState.value is PlaybackUiState.Error) {
+        if (current?.id != channel.id ||
+            playbackState.value is PlaybackUiState.Error ||
+            playbackState.value is PlaybackUiState.Idle ||
+            playbackState.value is PlaybackUiState.Paused
+        ) {
             playerController.playChannel(channel)
         }
         viewModelScope.launch {
@@ -153,7 +179,12 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
 
     fun expandActivePlayer() {
         if (_uiState.value.activeChannel != null) {
-            _uiState.update { it.copy(isWatchScreenOpen = true) }
+            _uiState.update {
+                it.copy(
+                    activeTab = AppTab.HOME,
+                    isWatchScreenOpen = false,
+                )
+            }
         }
     }
 
@@ -341,8 +372,14 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onAppResume() {
-        if (_uiState.value.isWatchScreenOpen) {
-            playerController.resume()
+        val active = _uiState.value.activeChannel
+        if (active != null && _uiState.value.activeTab == AppTab.HOME) {
+            if (playbackState.value is PlaybackUiState.Idle) {
+                playerController.playChannel(active)
+            } else {
+                playerController.resume()
+                playerController.ensureAudioActive()
+            }
         }
     }
 
