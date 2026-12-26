@@ -92,7 +92,31 @@ sealed interface PlaybackUiState {
 
 enum class AppTab {
     HOME,
+    RADIO,
     CHANNELS,
     FAVORITES,
     MANAGE,
+}
+
+data class RadioStation(
+    val id: String,
+    val name: String,
+    val frequency: String,
+    val streamUrl: String,
+    val logoUrl: String = "",
+    val accentHex: Long = 0xFF1D4ED8,
+    val fallbackUrls: List<String> = emptyList(),
+) {
+    fun toTvChannel(): TvChannel = TvChannel(
+        id = id,
+        number = 0,
+        name = name,
+        streamUrl = streamUrl,
+        logoUrl = logoUrl,
+        category = ChannelCategory.MUSIC,
+        quality = "AUDIO",
+        description = "$name • Emisora en vivo de Costa Rica",
+        fallbackUrls = fallbackUrls,
+        isVerified = true,
+    )
 }

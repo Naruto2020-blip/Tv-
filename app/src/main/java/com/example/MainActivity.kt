@@ -74,6 +74,7 @@ import com.example.ui.components.AddChannelDialog
 import com.example.ui.components.LiveVideoPlayer
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ManageScreen
+import com.example.ui.screens.RadioScreen
 import com.example.ui.theme.OutlineSubtle
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -240,6 +241,10 @@ private fun TicoTvApp(
                         clockText = currentClock,
                         showSearchActive = showSearchBar && uiState.activeTab == AppTab.HOME,
                         onSelectLiveTv = { viewModel.selectTab(AppTab.HOME) },
+                        onSelectRadio = {
+                            showSearchBar = false
+                            viewModel.selectTab(AppTab.RADIO)
+                        },
                         onSelectManage = {
                             showSearchBar = false
                             viewModel.selectTab(AppTab.MANAGE)
@@ -263,6 +268,16 @@ private fun TicoTvApp(
                 val bodyPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding())
 
                 when (uiState.activeTab) {
+                    AppTab.RADIO -> RadioScreen(
+                        stations = uiState.radioStations,
+                        activeStation = uiState.activeRadioStation,
+                        playbackState = playbackState,
+                        bottomPadding = bodyPadding,
+                        onSelectStation = viewModel::openRadioStation,
+                        onRetry = viewModel.playerController::retry,
+                        modifier = Modifier.weight(1f),
+                    )
+
                     AppTab.MANAGE -> ManageScreen(
                         uiState = uiState,
                         bottomPadding = bodyPadding,
@@ -322,6 +337,7 @@ private fun TvHeaderBar(
     clockText: String,
     showSearchActive: Boolean,
     onSelectLiveTv: () -> Unit,
+    onSelectRadio: () -> Unit,
     onSelectManage: () -> Unit,
     onToggleSearch: () -> Unit,
     onOpenAddDialog: () -> Unit,
@@ -330,7 +346,6 @@ private fun TvHeaderBar(
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val showRegionPill = maxWidth >= 720.dp
         val showClock = maxWidth >= 560.dp
-        val showFullLiveLabel = maxWidth >= 500.dp
 
         Row(
             modifier = Modifier
@@ -375,12 +390,19 @@ private fun TvHeaderBar(
 
             Spacer(Modifier.width(12.dp))
 
-            // Top navigation tabs with crimson underline indicator
+            // Top navigation tabs: Televisión | Radio | Ajustes
             HeaderNavTab(
-                label = if (showFullLiveLabel) "Televisión en vivo" else "En vivo",
-                selected = activeTab != AppTab.MANAGE,
+                label = "Televisión",
+                selected = activeTab != AppTab.MANAGE && activeTab != AppTab.RADIO,
                 onClick = onSelectLiveTv,
                 testTag = "header_tab_live",
+            )
+            Spacer(Modifier.width(12.dp))
+            HeaderNavTab(
+                label = "Radio",
+                selected = activeTab == AppTab.RADIO,
+                onClick = onSelectRadio,
+                testTag = "header_tab_radio",
             )
             Spacer(Modifier.width(12.dp))
             HeaderNavTab(

@@ -4,9 +4,11 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ChannelRepository
+import com.example.data.CostaRicaRadioStations
 import com.example.model.AppTab
 import com.example.model.ChannelCategory
 import com.example.model.PlaybackUiState
+import com.example.model.RadioStation
 import com.example.model.TvChannel
 import com.example.model.VideoScaleMode
 import com.example.player.TicoPlayerController
@@ -38,6 +40,8 @@ data class TvUiState(
     val scaleMode: VideoScaleMode = VideoScaleMode.FIT,
     val autoRetry: Boolean = true,
     val hdOnly: Boolean = false,
+    val radioStations: List<RadioStation> = CostaRicaRadioStations.defaultStations,
+    val activeRadioStation: RadioStation? = CostaRicaRadioStations.defaultStations.firstOrNull(),
 ) {
     val allChannels: List<TvChannel>
         get() = customChannels + publicChannels.sortedBy { it.number }
@@ -99,6 +103,8 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
     private val _snackbarEvents = MutableSharedFlow<String>()
     val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
 
+    private var lastPlayedIsRadio = false
+
     init {
         viewModelScope.launch {
             repository.userPrefs.collect { prefs ->
@@ -130,6 +136,45 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
                 isWatchScreenOpen = false,
                 isFullscreen = false,
             )
+        }
+        when (tab) {
+            AppTab.RADIO -> if (!lastPlayedIsRadio) {
+                val station = _uiState.value.activeRadioStation ?: _uiState.value.radioStations.firstOrNull()
+                if (station != null) {
+                    _uiState.update { it.copy(activeRadioStation = station) }
+                    lastPlayedIsRadio = true
+                    playerController.playChannel(station.toTvChannel())
+                }
+            }
+            AppTab.HOME -> if (lastPlayedIsRadio) {
+                val tvChannel = _uiState.value.activeChannel
+                if (tvChannel != null) {
+                    lastPlayedIsRadio = false
+                    playerController.playChannel(tvChannel)
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    fun openRadioStation(station: RadioStation) {
+        val current = _uiState.value.activeRadioStation
+        _uiState.update {
+            it.copy(
+                activeRadioStation = station,
+                activeTab = AppTab.RADIO,
+                isWatchScreenOpen = false,
+                isFullscreen = false,
+            )
+        }
+        if (!lastPlayedIsRadio ||
+            current?.id != station.id ||
+            playbackState.value is PlaybackUiState.Error ||
+            playbackState.value is PlaybackUiState.Idle ||
+            playbackState.value is PlaybackUiState.Paused
+        ) {
+            lastPlayedIsRadio = true
+            playerController.playChannel(station.toTvChannel())
         }
     }
 
@@ -165,11 +210,13 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
                 isFullscreen = false,
             )
         }
-        if (current?.id != channel.id ||
+        if (lastPlayedIsRadio ||
+            current?.id != channel.id ||
             playbackState.value is PlaybackUiState.Error ||
             playbackState.value is PlaybackUiState.Idle ||
             playbackState.value is PlaybackUiState.Paused
         ) {
+            lastPlayedIsRadio = false
             playerController.playChannel(channel)
         }
         viewModelScope.launch {
@@ -372,14 +419,26 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onAppResume() {
-        val active = _uiState.value.activeChannel
-        if (active != null && _uiState.value.activeTab == AppTab.HOME) {
-            if (playbackState.value is PlaybackUiState.Idle) {
-                playerController.playChannel(active)
-            } else {
-                playerController.resume()
-                playerController.ensureAudioActive()
+        when (_uiState.value.activeTab) {
+            AppTab.HOME -> {
+                val active = _uiState.value.activeChannel ?: return
+                if (playbackState.value is PlaybackUiState.Idle) {
+                    playerController.playChannel(active)
+                } else {
+                    playerController.resume()
+                    playerController.ensureAudioActive()
+                }
             }
+            AppTab.RADIO -> {
+                val station = _uiState.value.activeRadioStation ?: return
+                if (playbackState.value is PlaybackUiState.Idle) {
+                    playerController.playChannel(station.toTvChannel())
+                } else {
+                    playerController.resume()
+                    playerController.ensureAudioActive()
+                }
+            }
+            else -> Unit
         }
     }
 

@@ -1,0 +1,193 @@
+package com.example.data
+
+import com.example.model.RadioStation
+
+/**
+ * Curated list of verified, live Costa Rica radio stations playable directly inside
+ * the app via Media3 ExoPlayer (MP3 / AAC / HLS).
+ */
+object CostaRicaRadioStations {
+
+    val defaultStations: List<RadioStation> = listOf(
+        RadioStation(
+            id = "radio_musical_975",
+            name = "Radio Musical 97.5",
+            frequency = "97.5",
+            streamUrl = "https://live.turadio.stream:7005/stream",
+            logoUrl = "https://cdn-profiles.tunein.com/s361445/images/logoq.jpg",
+            accentHex = 0xFF1E3A8A,
+        ),
+        RadioStation(
+            id = "radio_la_mejor_991",
+            name = "La Mejor 99.1",
+            frequency = "99.1",
+            streamUrl = "https://puma.streemlion.com:3155/stream",
+            accentHex = 0xFFFACC15,
+        ),
+        RadioStation(
+            id = "radio_teletica_915",
+            name = "Teletica Radio 91.5",
+            frequency = "91.5",
+            streamUrl = "https://g2qd375ol7an-hls-live.5centscdn.com/Radio/eae835e83c0494a376229f254f7d3392.sdp/chunks.m3u8",
+            accentHex = 0xFFEA580C,
+        ),
+        RadioStation(
+            id = "radio_monumental_935",
+            name = "Radio Monumental 93.5",
+            frequency = "93.5",
+            streamUrl = "https://ddycmnicl95kp.cloudfront.net/live/zbzsy31mnb4q/master.m3u8",
+            logoUrl = "https://cdn-radiotime-logos.tunein.com/s16533g.png",
+            accentHex = 0xFFDC2626,
+        ),
+        RadioStation(
+            id = "radio_columbia_987",
+            name = "Radio Columbia 98.7",
+            frequency = "98.7",
+            streamUrl = "https://s2.radio.co/s83b86382e/listen",
+            logoUrl = "https://cdn-profiles.tunein.com/s25102/images/logog.png",
+            accentHex = 0xFF0284C7,
+        ),
+        RadioStation(
+            id = "radio_columbia_estereo_927",
+            name = "Columbia Estéreo 92.7",
+            frequency = "92.7",
+            streamUrl = "https://s5.radio.co/sca838cc60/listen",
+            logoUrl = "https://cdn-profiles.tunein.com/s50052/images/logoq.png",
+            accentHex = 0xFFDB2777,
+        ),
+        RadioStation(
+            id = "radio_dos_995",
+            name = "Radio Dos 99.5",
+            frequency = "99.5",
+            streamUrl = "https://s5.radio.co/sd515b7b34/listen",
+            accentHex = 0xFF0F766E,
+        ),
+        RadioStation(
+            id = "radio_103_fm",
+            name = "103 FM 103.1",
+            frequency = "103.1",
+            streamUrl = "https://playerservices.streamtheworld.com/api/livestream-redirect/CRC_103_1AAC.aac",
+            logoUrl = "https://mmo.aiircdn.com/943/63d062c743beb.png",
+            accentHex = 0xFF7C3AED,
+        ),
+        RadioStation(
+            id = "radio_947_fm",
+            name = "94.7 FM",
+            frequency = "94.7",
+            streamUrl = "https://playerservices.streamtheworld.com/api/livestream-redirect/CRC_947AAC.aac",
+            logoUrl = "https://mmo.aiircdn.com/943/63d062c76c332.png",
+            accentHex = 0xFF2563EB,
+        ),
+        RadioStation(
+            id = "radio_azul_999",
+            name = "Azul 99.9 FM",
+            frequency = "99.9",
+            streamUrl = "https://playerservices.streamtheworld.com/api/livestream-redirect/CRC_999AAC.aac",
+            logoUrl = "https://mmo.aiircdn.com/943/63d062c6d0e2c.png",
+            accentHex = 0xFF0284C7,
+        ),
+        RadioStation(
+            id = "radio_omega_1051",
+            name = "Radio Omega 105.1",
+            frequency = "105.1",
+            streamUrl = "https://centova.hostingtico.com:7008/;",
+            fallbackUrls = listOf("http://rtvhd.net:9932/stream"),
+            accentHex = 0xFF9333EA,
+        ),
+        RadioStation(
+            id = "radio_sinfonola_903",
+            name = "Radio Sinfonola 90.3",
+            frequency = "90.3",
+            streamUrl = "https://live.turadio.stream:7006/",
+            accentHex = 0xFFB91C1C,
+        ),
+        RadioStation(
+            id = "radio_urbano_106",
+            name = "Urbano 106 105.9",
+            frequency = "105.9",
+            streamUrl = "https://usa18.fastcast4u.com/proxy/rmoohhrw?mp=/1",
+            logoUrl = "https://i0.wp.com/www.urbano106.com/wp-content/uploads/2018/10/LOGO-PARA-WEBS.png",
+            accentHex = 0xFFBE185D,
+        ),
+        RadioStation(
+            id = "radio_hit_1047",
+            name = "104.7 Hit",
+            frequency = "104.7",
+            streamUrl = "https://live.turadio.stream:7004/stream",
+            logoUrl = "https://cdn-radiotime-logos.tunein.com/s141075q.png",
+            accentHex = 0xFFE11D48,
+        ),
+        RadioStation(
+            id = "radio_iq_979",
+            name = "IQ Radio 97.9",
+            frequency = "97.9",
+            streamUrl = "http://rtvhd.net:9942/;stream/1",
+            logoUrl = "https://cdn-radiotime-logos.tunein.com/s50287q.png",
+            accentHex = 0xFF059669,
+        ),
+        RadioStation(
+            id = "radio_super_1023",
+            name = "Super Radio 102.3",
+            frequency = "102.3",
+            streamUrl = "http://superradio.rtvhd.net:8010/stream/1/",
+            logoUrl = "https://s3.amazonaws.com/cdn.radionewproject.com/159483f7bfc97d1739e349a93daa2baa.jpg",
+            accentHex = 0xFF1D4ED8,
+        ),
+        RadioStation(
+            id = "radio_colosal_883",
+            name = "Colosal FM 88.3",
+            frequency = "88.3",
+            streamUrl = "https://5eac7b031d945.streamlock.net/canal3/canal3/playlist.m3u8",
+            accentHex = 0xFF0E7490,
+        ),
+        RadioStation(
+            id = "radio_faro_del_caribe_971",
+            name = "Faro del Caribe 97.1",
+            frequency = "97.1",
+            streamUrl = "https://sp.unoredcdn.net/8032/stream",
+            accentHex = 0xFF0369A1,
+        ),
+        RadioStation(
+            id = "radio_amor_939",
+            name = "Amor FM 93.9",
+            frequency = "93.9",
+            streamUrl = "https://player.hostingtico.com/proxy/8094",
+            accentHex = 0xFFE11D48,
+        ),
+        RadioStation(
+            id = "radio_estereo_vision_983",
+            name = "Estéreo Visión 98.3",
+            frequency = "98.3",
+            streamUrl = "https://live.turadio.stream:7009/",
+            accentHex = 0xFF4F46E5,
+        ),
+        RadioStation(
+            id = "radio_planet_1075",
+            name = "Planet 107.5",
+            frequency = "107.5",
+            streamUrl = "https://stream20.usastreams.com/8094/stream",
+            accentHex = 0xFF6D28D9,
+        ),
+        RadioStation(
+            id = "radio_casino_983",
+            name = "Radio Casino 98.3",
+            frequency = "98.3",
+            streamUrl = "https://host.rowrigo.com/listen/radiocasino/radiocasino",
+            accentHex = 0xFFD97706,
+        ),
+        RadioStation(
+            id = "radio_maria_1007",
+            name = "Radio María 100.7",
+            frequency = "100.7",
+            streamUrl = "http://dreamsiteradiocp2.com:8044/stream",
+            accentHex = 0xFF0284C7,
+        ),
+        RadioStation(
+            id = "radio_nosara",
+            name = "Radio Nosara",
+            frequency = "FM",
+            streamUrl = "https://sonicpanel.zonaradio.net/8038/stream",
+            accentHex = 0xFF059669,
+        ),
+    )
+}
