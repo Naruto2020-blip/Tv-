@@ -85,6 +85,7 @@ fun HomeScreen(
     onExitFullscreen: () -> Unit,
     onRetry: () -> Unit,
     onNextChannel: () -> Unit,
+    videoSize: Pair<Int, Int> = 0 to 0,
     modifier: Modifier = Modifier,
 ) {
     val isFullscreen = uiState.isFullscreen
@@ -185,11 +186,11 @@ fun HomeScreen(
                             LiveVideoPlayer(
                                 exoPlayer = exoPlayer,
                                 playbackState = playbackState,
-                                scaleMode = uiState.scaleMode,
                                 isFullscreen = isFullscreen,
                                 onToggleFullscreen = onToggleFullscreen,
                                 onRetry = onRetry,
                                 onNextChannel = onNextChannel,
+                                videoSize = videoSize,
                                 showFullscreenButton = activeChannel != null,
                                 modifier = if (isFullscreen) {
                                     Modifier.fillMaxSize()
@@ -219,11 +220,11 @@ fun HomeScreen(
                 LiveVideoPlayer(
                     exoPlayer = exoPlayer,
                     playbackState = playbackState,
-                    scaleMode = uiState.scaleMode,
                     isFullscreen = isFullscreen,
                     onToggleFullscreen = onToggleFullscreen,
                     onRetry = onRetry,
                     onNextChannel = onNextChannel,
+                    videoSize = videoSize,
                     showFullscreenButton = activeChannel != null,
                     modifier = if (isFullscreen) {
                         Modifier.fillMaxSize()

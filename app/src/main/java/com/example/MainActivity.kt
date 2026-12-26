@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity() {
             TicoTvTheme {
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
                 val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+                val videoSize by viewModel.videoSize.collectAsStateWithLifecycle()
                 val activeExoPlayer by viewModel.playerController.playerFlow.collectAsStateWithLifecycle()
                 val snackbarHostState = remember { SnackbarHostState() }
 
@@ -131,11 +132,11 @@ class MainActivity : ComponentActivity() {
                         LiveVideoPlayer(
                             exoPlayer = activeExoPlayer,
                             playbackState = playbackState,
-                            scaleMode = uiState.scaleMode,
                             isFullscreen = true,
                             onToggleFullscreen = {},
                             onRetry = viewModel.playerController::retry,
                             onNextChannel = viewModel::zapNext,
+                            videoSize = videoSize,
                             showFullscreenButton = false,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -192,6 +193,7 @@ private fun TicoTvApp(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    val videoSize by viewModel.videoSize.collectAsStateWithLifecycle()
     val activeExoPlayer by viewModel.playerController.playerFlow.collectAsStateWithLifecycle()
     var showSearchBar by remember { mutableStateOf(false) }
 
@@ -257,15 +259,8 @@ private fun TicoTvApp(
                     AppTab.MANAGE -> ManageScreen(
                         uiState = uiState,
                         bottomPadding = bodyPadding,
-                        onRefreshCatalog = { viewModel.refreshCatalog(silent = false) },
-                        onOpenAddDialog = viewModel::openAddChannelDialog,
-                        onWatchChannel = viewModel::openChannel,
-                        onToggleFavorite = viewModel::toggleFavorite,
-                        onDeleteCustom = viewModel::removeCustomChannel,
-                        onScaleModeChange = viewModel::setScaleMode,
                         onAutoRetryChange = viewModel::setAutoRetry,
                         onHdOnlyChange = viewModel::setHdOnly,
-                        onClearRecents = viewModel::clearRecents,
                         modifier = Modifier.weight(1f),
                     )
 
@@ -295,6 +290,7 @@ private fun TicoTvApp(
                         },
                         onRetry = viewModel.playerController::retry,
                         onNextChannel = viewModel::zapNext,
+                        videoSize = videoSize,
                         modifier = Modifier.weight(1f),
                     )
                 }

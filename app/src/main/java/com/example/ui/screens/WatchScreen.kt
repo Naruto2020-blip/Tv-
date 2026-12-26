@@ -100,11 +100,11 @@ fun WatchScreen(
         LiveVideoPlayer(
             exoPlayer = exoPlayer,
             playbackState = playbackState,
-            scaleMode = scaleMode,
             isFullscreen = isFullscreen,
             onToggleFullscreen = onToggleFullscreen,
             onRetry = onRetry,
             onNextChannel = onNextChannel,
+            videoSize = videoSize,
             modifier = if (isFullscreen) {
                 Modifier.fillMaxSize()
             } else {

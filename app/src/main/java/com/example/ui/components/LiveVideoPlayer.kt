@@ -5,6 +5,7 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,7 +52,6 @@ import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.PlaybackUiState
-import com.example.model.VideoScaleMode
 import com.example.ui.theme.LiveCrimson
 import com.example.ui.theme.MidnightCanvas
 import com.example.ui.theme.TextPrimary
@@ -63,20 +63,14 @@ import com.example.ui.theme.TicoBlue
 fun LiveVideoPlayer(
     exoPlayer: ExoPlayer,
     playbackState: PlaybackUiState,
-    scaleMode: VideoScaleMode,
     isFullscreen: Boolean,
     onToggleFullscreen: () -> Unit,
     onRetry: () -> Unit,
     onNextChannel: () -> Unit,
+    videoSize: Pair<Int, Int> = 0 to 0,
     showFullscreenButton: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val resizeMode = when (scaleMode) {
-        VideoScaleMode.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-        VideoScaleMode.FILL -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-        VideoScaleMode.ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-    }
-
     val standbyPreviewPainter = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_player_standby)
     } else {
@@ -87,12 +81,31 @@ fun LiveVideoPlayer(
         playbackState is PlaybackUiState.Idle ||
         playbackState is PlaybackUiState.Error
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .clipToBounds()
             .background(Color.Black)
             .testTag("live_video_player"),
     ) {
+        val playerVideoSize = if (!LocalInspectionMode.current) exoPlayer.videoSize else null
+        val effectiveVideoWidth = when {
+            playerVideoSize != null && playerVideoSize.width > 0 && playerVideoSize.height > 0 ->
+                playerVideoSize.width * playerVideoSize.pixelWidthHeightRatio.takeIf { it > 0f }.let { it ?: 1f }
+            videoSize.first > 0 && videoSize.second > 0 -> videoSize.first.toFloat()
+            else -> 0f
+        }
+        val effectiveVideoHeight = when {
+            playerVideoSize != null && playerVideoSize.width > 0 && playerVideoSize.height > 0 ->
+                playerVideoSize.height.toFloat()
+            videoSize.first > 0 && videoSize.second > 0 -> videoSize.second.toFloat()
+            else -> 0f
+        }
+        val resizeMode = computeAutoResizeMode(
+            containerWidth = constraints.maxWidth.toFloat(),
+            containerHeight = constraints.maxHeight.toFloat(),
+            videoWidth = effectiveVideoWidth,
+            videoHeight = effectiveVideoHeight,
+        )
         // Native Media3 ExoPlayer surface backed by TextureView so it resizes smoothly without teardown
         if (!LocalInspectionMode.current) {
             AndroidView(
@@ -251,5 +264,27 @@ fun LiveVideoPlayer(
                 }
             }
         }
+    }
+}
+
+@OptIn(UnstableApi::class)
+private fun computeAutoResizeMode(
+    containerWidth: Float,
+    containerHeight: Float,
+    videoWidth: Float,
+    videoHeight: Float,
+): Int {
+    if (containerWidth <= 0f || containerHeight <= 0f || videoWidth <= 0f || videoHeight <= 0f) {
+        return AspectRatioFrameLayout.RESIZE_MODE_FIT
+    }
+    val containerRatio = containerWidth / containerHeight
+    val videoRatio = videoWidth / videoHeight
+    val ratioMismatch = maxOf(containerRatio / videoRatio, videoRatio / containerRatio)
+    // Fill screens cleanly when proportions are close (e.g. 16:9 video on 18:9–21:9 phones),
+    // while keeping FIT for larger differences (e.g. 4:3 broadcasts) so nothing gets cropped.
+    return if (ratioMismatch <= 1.28f) {
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+    } else {
+        AspectRatioFrameLayout.RESIZE_MODE_FIT
     }
 }
