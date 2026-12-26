@@ -8,12 +8,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -70,7 +75,8 @@ fun LiveVideoPlayer(
     showFullscreenButton: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val standbyPreviewPainter = if (LocalInspectionMode.current) {
+    val isInspection = LocalInspectionMode.current
+    val standbyPreviewPainter = if (isInspection) {
         painterResource(R.drawable.img_player_standby)
     } else {
         null
@@ -86,11 +92,20 @@ fun LiveVideoPlayer(
             .background(Color.Black)
             .testTag("live_video_player"),
     ) {
-        // Always fit the complete video frame inside the available screen area so corner
-        // channel logos, tickers, and text are never cropped on ultrawide or 4:3 displays.
-        val resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-        // Native Media3 ExoPlayer surface backed by TextureView so it resizes smoothly without teardown
-        if (!LocalInspectionMode.current) {
+        // Native Media3 ExoPlayer surface backed by TextureView.
+        // Always uses RESIZE_MODE_FIT over a solid black background so the complete broadcast
+        // (logos, numbers, tickers) stays uncropped and unstretched. In fullscreen, display
+        // cutout insets protect logos from being covered by punch-hole cameras or notches.
+        if (!isInspection) {
+            val cutoutModifier = if (isFullscreen) {
+                Modifier.windowInsetsPadding(
+                    WindowInsets.displayCutout.only(
+                        WindowInsetsSides.Horizontal + WindowInsetsSides.Top
+                    )
+                )
+            } else {
+                Modifier
+            }
             AndroidView(
                 factory = { ctx ->
                     val view = LayoutInflater.from(ctx)
@@ -98,21 +113,23 @@ fun LiveVideoPlayer(
                     view.apply {
                         useController = false
                         keepScreenOn = true
+                        setBackgroundColor(android.graphics.Color.BLACK)
                         setShutterBackgroundColor(android.graphics.Color.BLACK)
                         player = exoPlayer
-                        this.resizeMode = resizeMode
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     }
                 },
                 update = { view ->
                     if (view.player !== exoPlayer) {
                         view.player = exoPlayer
                     }
-                    if (view.resizeMode != resizeMode) {
-                        view.resizeMode = resizeMode
+                    if (view.resizeMode != AspectRatioFrameLayout.RESIZE_MODE_FIT) {
+                        view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     }
                 },
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(cutoutModifier)
                     .alpha(if (showStandby) 0f else 1f),
             )
         }

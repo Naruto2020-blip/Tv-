@@ -184,11 +184,11 @@ fun HomeScreen(
                             },
                             contentAlignment = if (isFullscreen) Alignment.Center else Alignment.TopCenter,
                         ) {
-                            val titleReserve = if (activeChannel != null) 42.dp else 8.dp
-                            val availableVideoHeight = ((maxHeight - titleReserve) * 0.90f)
-                                .coerceAtLeast(96.dp)
+                            val titleReserve = if (activeChannel != null) 30.dp else 6.dp
+                            val availableVideoHeight = ((maxHeight - titleReserve) * 0.97f)
+                                .coerceAtLeast(100.dp)
                             val videoWidth = minOf(
-                                maxWidth * 0.90f,
+                                maxWidth * 0.97f,
                                 availableVideoHeight * (16f / 9f),
                             )
 
@@ -224,7 +224,7 @@ fun HomeScreen(
                                         channel = activeChannel,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(top = 8.dp),
+                                            .padding(top = 5.dp),
                                     )
                                 }
                             }
