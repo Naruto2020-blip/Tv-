@@ -23,6 +23,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.datasource.HttpDataSource
@@ -61,7 +64,7 @@ class TicoPlayerController(private val appContext: Context) {
 
     private val streamClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(6, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .retryOnConnectionFailure(true)
@@ -96,7 +99,20 @@ class TicoPlayerController(private val appContext: Context) {
         }
         .build()
 
+    private val bandwidthMeter: DefaultBandwidthMeter = DefaultBandwidthMeter.Builder(appContext)
+        .setResetOnNetworkTypeChange(true)
+        .build()
+
     private val dataSourceFactory = OkHttpDataSource.Factory(streamClient)
+        .setTransferListener(bandwidthMeter)
+
+    private val networkMonitor = AdaptiveNetworkMonitor(
+        context = appContext,
+        bandwidthMeter = bandwidthMeter,
+        onQualityModeChanged = { useSd ->
+            applySilentQualityCap(exoPlayer, useSd)
+        },
+    )
 
     private val _playbackState = MutableStateFlow<PlaybackUiState>(PlaybackUiState.Idle)
     val playbackState: StateFlow<PlaybackUiState> = _playbackState.asStateFlow()
@@ -144,26 +160,46 @@ class TicoPlayerController(private val appContext: Context) {
     val exoPlayer: ExoPlayer
         get() = _playerFlow.value
 
+    init {
+        networkMonitor.start()
+    }
+
     private fun isFutv(channel: TvChannel?): Boolean =
         channel != null && (channel.id.contains("FUTV", ignoreCase = true) ||
             channel.name.equals("FUTV", ignoreCase = true))
 
     private fun createLoadControl(futvMode: Boolean): DefaultLoadControl = DefaultLoadControl.Builder()
         .setBufferDurationsMs(
-            /* minBufferMs = */ 15_000,
-            /* maxBufferMs = */ 45_000,
-            /* bufferForPlaybackMs = */ if (futvMode) 3_500 else 2_500,
-            /* bufferForPlaybackAfterRebufferMs = */ if (futvMode) 6_000 else 5_000,
+            /* minBufferMs = */ 18_000,
+            /* maxBufferMs = */ 50_000,
+            /* bufferForPlaybackMs = */ if (futvMode) 3_000 else 2_000,
+            /* bufferForPlaybackAfterRebufferMs = */ if (futvMode) 5_500 else 4_500,
         )
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
 
     private fun createExoPlayer(futvMode: Boolean = false): ExoPlayer {
+        val adaptiveFactory = AdaptiveTrackSelection.Factory(
+            /* minDurationForQualityIncreaseMs = */ 12_000,
+            /* maxDurationForQualityDecreaseMs = */ 6_000,
+            /* minDurationToRetainAfterDiscardMs = */ 8_000,
+            /* bandwidthFraction = */ 0.72f,
+        )
+        val trackSelector = DefaultTrackSelector(appContext, adaptiveFactory)
+
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
-            .setLoadErrorHandlingPolicy(SmartLiveLoadErrorPolicy())
+            .setLoadErrorHandlingPolicy(
+                SmartLiveLoadErrorPolicy(
+                    onTransientError = {
+                        mainHandler.post { networkMonitor.onTransientLoadError() }
+                    }
+                )
+            )
 
         val player = ExoPlayer.Builder(appContext, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
+            .setTrackSelector(trackSelector)
+            .setBandwidthMeter(bandwidthMeter)
             .setLoadControl(createLoadControl(futvMode))
             .setAudioAttributes(mediaAudioAttributes, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(false)
@@ -171,13 +207,24 @@ class TicoPlayerController(private val appContext: Context) {
 
         player.volume = if (_isMuted.value) 0f else 1f
         player.playWhenReady = true
-        enforceAudioTrackParameters(player, futvMode)
+        enforceAudioTrackParameters(player)
 
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (player !== _playerFlow.value) return
-                if (playbackState == Player.STATE_READY && !_isMuted.value && player.volume < 1f) {
-                    player.volume = 1f
+                when (playbackState) {
+                    Player.STATE_READY -> {
+                        if (!_isMuted.value && player.volume < 1f) {
+                            player.volume = 1f
+                        }
+                        networkMonitor.onPlaybackReady()
+                    }
+                    Player.STATE_BUFFERING -> {
+                        if (hasEverPrepared && _videoSize.value.first > 0) {
+                            networkMonitor.onRebufferingStarted()
+                        }
+                    }
+                    else -> Unit
                 }
                 updateUiState()
             }
@@ -258,6 +305,7 @@ class TicoPlayerController(private val appContext: Context) {
         activeChannel = channel
         attemptQueue = buildAttemptQueue(channel)
         currentAttemptIndex = 0
+        networkMonitor.onChannelPlaybackStarting()
         startCurrentAttempt()
     }
 
@@ -340,7 +388,7 @@ class TicoPlayerController(private val appContext: Context) {
         player.stop()
         player.clearMediaItems()
         player.setAudioAttributes(mediaAudioAttributes, /* handleAudioFocus = */ true)
-        enforceAudioTrackParameters(player, futvMode)
+        enforceAudioTrackParameters(player)
         player.setMediaItem(mediaItemBuilder.build())
         player.prepare()
         player.playWhenReady = true
@@ -397,10 +445,10 @@ class TicoPlayerController(private val appContext: Context) {
         val player = exoPlayer
         player.volume = 1f
         player.setAudioAttributes(mediaAudioAttributes, /* handleAudioFocus = */ true)
-        enforceAudioTrackParameters(player, isFutv(activeChannel))
+        enforceAudioTrackParameters(player)
     }
 
-    private fun enforceAudioTrackParameters(player: ExoPlayer, futvMode: Boolean = false) {
+    private fun enforceAudioTrackParameters(player: ExoPlayer) {
         val builder = player.trackSelectionParameters
             .buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
@@ -412,15 +460,28 @@ class TicoPlayerController(private val appContext: Context) {
                     )
                     .build()
             )
-            // Prefer highest crisp SD quality (up to 1279x719) across all channels when
-            // adaptive renditions exist to prevent freezing while keeping good visual clarity.
-            .setMaxVideoSizeSd()
-            .build()
-        player.trackSelectionParameters = builder
+        if (networkMonitor.useSdCap) {
+            builder.setMaxVideoSizeSd()
+        } else {
+            builder.clearVideoSizeConstraints()
+        }
+        player.trackSelectionParameters = builder.build()
+    }
+
+    private fun applySilentQualityCap(player: ExoPlayer, useSdCap: Boolean) {
+        val builder = player.trackSelectionParameters.buildUpon()
+        if (useSdCap) {
+            builder.setMaxVideoSizeSd()
+        } else {
+            builder.clearVideoSizeConstraints()
+        }
+        // Seamless segment-boundary update inside ExoPlayer: no stop, no reload, no UI notice.
+        player.trackSelectionParameters = builder.build()
     }
 
     fun stopPlayback() {
         cancelTimers()
+        networkMonitor.onPlaybackStopped()
         activeChannel = null
         attemptQueue = emptyList()
         currentAttemptIndex = 0
@@ -443,6 +504,7 @@ class TicoPlayerController(private val appContext: Context) {
 
     fun release() {
         cancelTimers()
+        networkMonitor.release()
         val old = _playerFlow.value
         currentListener?.let { old.removeListener(it) }
         currentListener = null
@@ -738,7 +800,9 @@ class TicoPlayerController(private val appContext: Context) {
         val alternatePathway: Boolean,
     )
 
-    private class SmartLiveLoadErrorPolicy : DefaultLoadErrorHandlingPolicy(/* minimumLoadableRetryCount = */ 1) {
+    private class SmartLiveLoadErrorPolicy(
+        private val onTransientError: () -> Unit,
+    ) : DefaultLoadErrorHandlingPolicy(/* minimumLoadableRetryCount = */ 3) {
         override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
             val ex = loadErrorInfo.exception
             var curr: Throwable? = ex
@@ -757,7 +821,13 @@ class TicoPlayerController(private val appContext: Context) {
                 }
                 curr = curr.cause
             }
-            return if (loadErrorInfo.errorCount <= 1) 700L else C.TIME_UNSET
+            onTransientError()
+            return when (loadErrorInfo.errorCount) {
+                1 -> 500L
+                2 -> 1_200L
+                3 -> 2_200L
+                else -> C.TIME_UNSET
+            }
         }
     }
 
