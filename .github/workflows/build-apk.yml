@@ -56,21 +56,12 @@ jobs:
 
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
 
-      - name: Crear llave de firma de prueba
+      - name: Preparar firma fija de la aplicación
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -s debug.keystore.base64 ]; then
-              tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
-            else
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA -keysize 2048 -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
-            fi
-          fi
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/ticotv-firma.p12"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/ticotv-firma.p12" >> "$GITHUB_ENV"
 
       - name: Crear archivo .env
         run: |
@@ -78,13 +69,23 @@ jobs:
             cp .env.example .env
           fi
 
-      - name: Compilar APK
+      - name: Subir número de versión
+        run: |
+          VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          sed -i "s/versionCode = [0-9]*/versionCode = $VERSION_CODE/" app/build.gradle.kts
+          sed -i "s/versionName = \"[^\"]*\"/versionName = \"1.0.$GITHUB_RUN_NUMBER\"/" app/build.gradle.kts
+          grep -E 'versionCode|versionName' app/build.gradle.kts
+
+      - name: Compilar APK firmado
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew assembleRelease --stacktrace
 
       - name: Subir APK para descargar
         uses: actions/upload-artifact@v4
         with:
           name: TicaTV-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/release/app-release.apk
