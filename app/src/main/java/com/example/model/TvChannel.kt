@@ -3,6 +3,7 @@ package com.example.model
 enum class ChannelCategory(val labelEs: String) {
     ALL("Todos"),
     GENERAL("Nacionales"),
+    PERU("Perú"),
     SPORTS("Deportes"),
     ENTERTAINMENT("Entretenimiento"),
     MUSIC("Música"),

@@ -71,7 +71,8 @@ class ChannelRepository(private val context: Context) {
     }
 
     fun getSeedChannels(): List<TvChannel> =
-        CostaRicaSeedChannels.defaultChannels.sortedBy { it.number }
+        (CostaRicaSeedChannels.defaultChannels + PeruSeedChannels.defaultChannels)
+            .sortedBy { it.number }
 
     /**
      * Fetches the live public Costa Rica M3U catalog and merges it with verified seeds.
@@ -100,7 +101,7 @@ class ChannelRepository(private val context: Context) {
                 mirrorsById.getOrPut(key) { mutableListOf() }.add(m.streamUrl.trim())
             }
 
-            val seeds = CostaRicaSeedChannels.defaultChannels
+            val seeds = CostaRicaSeedChannels.defaultChannels + PeruSeedChannels.defaultChannels
             val seedById = seeds.associateBy { it.id.lowercase() }
             val merged = seeds.map { seed ->
                 val discovered = mirrorsById[seed.id.lowercase()].orEmpty()
