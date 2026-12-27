@@ -324,6 +324,17 @@ private fun CategoryFilterPillsRow(
             )
         }
 
+        if (ChannelCategory.PERU in categories) {
+            item(key = "pill_peru") {
+                TvFilterPill(
+                    label = ChannelCategory.PERU.labelEs,
+                    selected = !showFavoritesOnly && selectedCategory == ChannelCategory.PERU,
+                    onClick = { onSelectCategory(ChannelCategory.PERU) },
+                    testTag = "filter_pill_peru",
+                )
+            }
+        }
+
         item(key = "pill_favorites") {
             TvFilterPill(
                 label = "Favoritos",
@@ -334,7 +345,7 @@ private fun CategoryFilterPillsRow(
         }
 
         items(
-            items = categories.filter { it != ChannelCategory.ALL },
+            items = categories.filter { it != ChannelCategory.ALL && it != ChannelCategory.PERU },
             key = { "pill_${it.name}" },
         ) { category ->
             TvFilterPill(
